@@ -1,59 +1,34 @@
-# Deployment — BlueFluteX Growth Engine
+# Deployment
 
-## Prerequisites
-- wrangler installed: `npm install -g wrangler@latest`
-- Cloudflare account with Workers + D1 enabled
-- Domain `blueflutex.in` zone added to Cloudflare (for `seo.blueflutex.in`)
+## Production (Cloudflare Workers + Static Assets + D1)
+- Worker name: `blueflutex-growth-engine`
+- Custom domain: `https://seo.blueflutex.in`
+- D1 database: `blueflutex-growth-engine-db` (id configured in `wrangler.toml`)
 
-## Step 1 — Create D1 database
-```bash
-wrangler d1 create blueflutex-growth-engine
-```
-Copy the returned `database_id` into `wrangler.toml` under `[d1_databases]`.
-
-## Step 2 — Apply migrations (local first)
-```bash
-wrangler d1 migrations apply blueflutex-growth-engine --local
-# Remote production (only after credentials/domain verified):
-# wrangler d1 migrations apply blueflutex-growth-engine --remote
-```
-
-## Step 3 — Set secrets
-```bash
-wrangler secret put SESSION_SECRET   # value: openssl rand -hex 32
-# Optional — only when AI provider is authorized:
-# wrangler secret put AI_API_KEY
-# wrangler secret put GITHUB_TOKEN
-```
-
-## Step 4 — Develop locally
+### Manual deploy (local)
 ```bash
 npm ci
-npm run dev          # Worker on :8787, frontend proxied
-# Frontend dev server (optional): cd packages/frontend && npm run dev
+npm run typecheck
+npm test
+npm run build:frontend
+npx wrangler d1 migrations apply blueflutex-growth-engine-db --remote
+npx wrangler deploy
 ```
 
-## Step 5 — Build
-```bash
-npm run build:frontend   # Vite build → packages/frontend/dist
-wrangler deploy --dry-run   # verify
-```
+### Required Cloudflare secrets/vars
+- Secret: `SESSION_SECRET` (`npx wrangler secret put SESSION_SECRET`)
+- Vars (wrangler.toml / dashboard): `ENVIRONMENT`, `APP_ORIGIN`, `CORS_ORIGIN`
 
-## Step 6 — Deploy production
-```bash
-wrangler deploy
-```
-Map `seo.blueflutex.in/*` to the program in the Cloudflare dashboard or via `wrangler.toml` routes.
+### GitHub Actions CI/CD
+Workflow: `.github/workflows/ci.yml`
+- On PR/push: typecheck + test + frontend build.
+- On push to `main`: deploys via `cloudflare/wrangler-action@v3` after checks pass.
 
-## Environment separation
-- Development: `wrangler dev` with local D1 (`--local`), `ENVIRONMENT=development`.
-- Production: `wrangler deploy` with remote D1, `ENVIRONMENT=production` (Secure cookie flag).
+Add these GitHub repository secrets (Settings → Secrets and variables → Actions):
+- `CLOUDFLARE_API_TOKEN` — Cloudflare API token with Workers/D1/Zone permissions for this account.
+- `CLOUDFLARE_ACCOUNT_ID` — `1349c167be979a2469cda28f0eda2965`
 
-## Rollback
-- D1: migrations are additive; to rollback v1, drop/recreate the database or run targeted `DROP TABLE` statements.
-- Worker: `wrangler rollback` (if enabled) or redeploy previous compatible version.
-
-## Do not
-- Do not deploy to production without explicit approval.
-- Do not modify the three existing production websites (Plainly, CalcSpace, Compressed).
-- Do not commit `.env` or secrets.
+Notes:
+- Never commit `.dev.vars` / real secrets.
+- `wrangler d1 migrations apply ... --remote` is intentionally manual for schema changes (run before/with deploy when migrations change).
+- Production deploys should go through reviewed `main` merges.
