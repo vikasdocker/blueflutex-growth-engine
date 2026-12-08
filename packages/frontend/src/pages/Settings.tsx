@@ -2,15 +2,38 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
 import { Card, CardBody, CardHeader, Button, Alert, EmptyState, DataTable, Badge, Spinner } from "../components/ui";
-import { get } from "../lib/api";
+import { get, post } from "../lib/api";
 export default function Settings() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [integrations, setIntegrations] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [userMsg, setUserMsg] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "viewer" });
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const data = await get<{ items: any[] }>("/api/integrations?pageSize=100"); setIntegrations(data.items ?? []); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() {
+    try {
+      const data = await get<{ items: any[] }>("/api/integrations?pageSize=100");
+      setIntegrations(data.items ?? []);
+      if (user?.role === "admin") {
+        const u = await get<{ items: any[] }>("/api/users");
+        setUsers(u.items ?? []);
+      }
+    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function createUser(e: React.FormEvent) {
+    e.preventDefault(); setError(null); setUserMsg(null); setCreating(true);
+    try {
+      await post("/api/users", { email: form.email, password: form.password, name: form.name || undefined, role: form.role });
+      setUserMsg("User created.");
+      setForm({ name: "", email: "", password: "", role: "viewer" });
+      const u = await get<{ items: any[] }>("/api/users");
+      setUsers(u.items ?? []);
+    } catch (e: any) { setError(e.message); } finally { setCreating(false); }
+  }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
@@ -31,6 +54,25 @@ export default function Settings() {
       <Card><CardBody><CardHeader title="Credential setup" />
         <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", lineHeight: 1.6 }}>To connect a service, add the required secret via Cloudflare (wrangler secret put) and the platform will detect the integration. Supported: Google Search Console, Google Analytics 4, Bing Webmaster Tools, GitHub.</p>
       </CardBody></Card>
+      {user.role === "admin" && (
+        <Card><CardBody><CardHeader title="Users & access" />
+          <p style={{ color: "var(--color-text-secondary)", marginBottom: "var(--space-4)", fontSize: "14px" }}>Add users and assign roles. Only admins can create users.</p>
+          {userMsg && <Alert variant="success">{userMsg}</Alert>}
+          <form onSubmit={createUser} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
+            <div className="input-group" style={{ marginBottom: 0 }}><label>Name</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name (optional)" /></div>
+            <div className="input-group" style={{ marginBottom: 0 }}><label>Email <span style={{color:"var(--color-error)"}}>*</span></label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="user@example.com" /></div>
+            <div className="input-group" style={{ marginBottom: 0 }}><label>Password <span style={{color:"var(--color-error)"}}>*</span></label><input type="password" required minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min 8 characters" /></div>
+            <div className="input-group" style={{ marginBottom: 0 }}><label>Role</label><select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></div>
+            <div style={{ display: "flex", alignItems: "flex-end" }}><Button type="submit" disabled={creating}>{creating ? "Adding..." : "Add user"}</Button></div>
+          </form>
+          <div className="table-wrapper">
+            {users.length === 0 ? <EmptyState title="No users found" description="Users you add will appear here." /> : (
+              <DataTable columns={[{ key: "name", label: "Name" }, { key: "email", label: "Email" }, { key: "role", label: "Role" }, { key: "created_at", label: "Created" }]} data={users}
+                renderCell={(value, col) => { if (col === "role") return <Badge variant={value === "admin" ? "info" : value === "editor" ? "success" : "neutral"}>{String(value)}</Badge>; return String(value ?? "—"); }} />
+            )}
+          </div>
+        </CardBody></Card>
+      )}
       <Card><CardBody><CardHeader title="Security" />
         <ul style={{ listStyle: "disc", paddingLeft: "var(--space-5)", color: "var(--color-text-secondary)", fontSize: "14px" }}>
           <li>Session-based auth with HttpOnly, Secure cookies.</li>
