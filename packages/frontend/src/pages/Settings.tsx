@@ -43,6 +43,14 @@ export default function Settings() {
       {error && <Alert variant="error">{error}</Alert>}
       <Card><CardBody><CardHeader title="API connections" />
         <p style={{ color: "var(--color-text-secondary)", marginBottom: "var(--space-4)", fontSize: "14px" }}>Credentials are stored encrypted server-side and never exposed to the frontend.</p>
+        {user.role === "admin" && (
+          <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-4)", flexWrap: "wrap" }}>
+            <Button onClick={() => { window.location.href = "/auth/google/start"; }}>Connect Google (GSC + GA4)</Button>
+            <span className="small">Uses OAuth. You will be asked to grant read-only Search Console/Analytics access.</span>
+          </div>
+        )}
+        {new URLSearchParams(window.location.search).get("google") === "connected" && <Alert variant="success">Google account connected. Token stored encrypted server-side.</Alert>}
+        {new URLSearchParams(window.location.search).get("google") === "error" && <Alert variant="error">Google connection failed: {new URLSearchParams(window.location.search).get("reason") || "unknown error"}</Alert>}
         <div className="table-wrapper">
           {integrations.length === 0 ? (<EmptyState title="No integrations configured" description="Connect GSC, GA4, Bing Webmaster, or GitHub." />) : (
             <DataTable columns={[

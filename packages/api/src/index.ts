@@ -22,6 +22,7 @@ import { automationJobRoutes } from "./routes/automation-jobs";
 import { automationRunRoutes } from "./routes/automation-runs";
 import { activityRoutes } from "./routes/activity";
 import { userRoutes } from "./routes/users";
+import googleAuthRoutes from "./routes/google-auth";
 import { AppEnv } from "./types";
 
 export const app = new Hono<AppEnv>();
@@ -63,6 +64,7 @@ app.route("/api/analytics", analyticsRoutes);
 app.route("/api/automation-jobs", automationJobRoutes);
 app.route("/api/automation-runs", automationRunRoutes);
 app.route("/api/activity", activityRoutes);
+app.route("/auth", googleAuthRoutes);
 app.route("/api/users", userRoutes);
 app.notFound(async (c) => {
   const path = new URL(c.req.url).pathname;
