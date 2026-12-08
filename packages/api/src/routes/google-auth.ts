@@ -46,11 +46,20 @@ async function verifyState(secret: string, state: string) {
   return payload as { uid: string; exp: number; returnTo: string };
 }
 
-googleAuthRoutes.get("/google/start", authMiddleware, requireRole("admin"), async (c) => {
+googleAuthRoutes.get("/google/start", async (c) => {
+  // Browser navigations don't send app auth headers; validate session cookie here.
+  const cookie = c.req.header("Cookie") || "";
+  const sessionPair = cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith("session="));
+  const token = sessionPair ? sessionPair.slice("session=".length) : "";
+  if (!token) return c.redirect("/login?next=" + encodeURIComponent("/settings"));
+  const tokenHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))).map(b=>b.toString(16).padStart(2,"0")).join("");
+  const session = await c.env.DB.prepare("SELECT s.user_id, u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at > datetime('now')").bind(tokenHash).first<any>();
+  if (!session) return c.redirect("/login?next=" + encodeURIComponent("/settings"));
+  if (session.role !== "admin") return c.redirect("/settings?google=error&reason=" + encodeURIComponent("Admin role required"));
+
   let client;
-  try { client = getClient(c.env); } catch (e: any) { return c.json({ error: "not_configured", message: e.message }, 400); }
-  const user = c.get("user");
-  const state = await signState(c.env.SESSION_SECRET, { uid: user.id, exp: Date.now() + 10 * 60 * 1000, returnTo: "/settings" });
+  try { client = getClient(c.env); } catch (e: any) { return c.redirect("/settings?google=error&reason=" + encodeURIComponent(e.message)); }
+  const state = await signState(c.env.SESSION_SECRET, { uid: String(session.user_id), exp: Date.now() + 10 * 60 * 1000, returnTo: "/settings" });
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", client.clientId);
   url.searchParams.set("redirect_uri", client.redirectUri);

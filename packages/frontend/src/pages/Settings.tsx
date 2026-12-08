@@ -13,6 +13,7 @@ export default function Settings() {
   const [userMsg, setUserMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "viewer" });
+  const [googleStatus, setGoogleStatus] = useState<{connected:boolean; email?:string|null} | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
   async function load() {
     try {
@@ -21,6 +22,7 @@ export default function Settings() {
       if (user?.role === "admin") {
         const u = await get<{ items: any[] }>("/api/users");
         setUsers(u.items ?? []);
+        try { const g = await get<{connected:boolean; email?:string|null}>("/auth/google/status"); setGoogleStatus(g); } catch {}
       }
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }
@@ -45,8 +47,8 @@ export default function Settings() {
         <p style={{ color: "var(--color-text-secondary)", marginBottom: "var(--space-4)", fontSize: "14px" }}>Credentials are stored encrypted server-side and never exposed to the frontend.</p>
         {user.role === "admin" && (
           <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-4)", flexWrap: "wrap" }}>
-            <Button onClick={() => { window.location.href = "/auth/google/start"; }}>Connect Google (GSC + GA4)</Button>
-            <span className="small">Uses OAuth. You will be asked to grant read-only Search Console/Analytics access.</span>
+            <Button onClick={() => { window.location.href = "/auth/google/start"; }}>{googleStatus?.connected ? "Reconnect Google (GSC + GA4)" : "Connect Google (GSC + GA4)"}</Button>
+            <span className="small">{googleStatus?.connected ? `Connected${googleStatus.email ? ` as ${googleStatus.email}` : ""}. Token stored encrypted server-side.` : "Uses OAuth. You will be asked to grant read-only Search Console/Analytics access."}</span>
           </div>
         )}
         {new URLSearchParams(window.location.search).get("google") === "connected" && <Alert variant="success">Google account connected. Token stored encrypted server-side.</Alert>}
