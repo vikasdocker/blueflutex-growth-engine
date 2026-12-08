@@ -1,0 +1,67 @@
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { prettyJSON } from "hono/pretty-json";
+import { secureHeaders } from "hono/secure-headers";
+import { cors } from "hono/cors";
+import { authMiddleware } from "./middleware/auth";
+import { activityLogger } from "./middleware/activity";
+import { rateLimit } from "./middleware/rateLimit";
+import { healthRoutes } from "./routes/health";
+import { authRoutes } from "./routes/auth";
+import { websiteRoutes } from "./routes/websites";
+import { integrationRoutes } from "./routes/integrations";
+import { keywordRoutes } from "./routes/keywords";
+import { clusterRoutes } from "./routes/clusters";
+import { contentIdeaRoutes } from "./routes/content-ideas";
+import { contentDocumentRoutes } from "./routes/content-documents";
+import { contentVersionRoutes } from "./routes/content-versions";
+import { seoAuditRoutes } from "./routes/seo-audits";
+import { seoIssueRoutes } from "./routes/seo-issues";
+import { analyticsRoutes } from "./routes/analytics";
+import { automationJobRoutes } from "./routes/automation-jobs";
+import { automationRunRoutes } from "./routes/automation-runs";
+import { activityRoutes } from "./routes/activity";
+import { AppEnv } from "./types";
+
+export const app = new Hono<AppEnv>();
+app.use("*", logger());
+app.use("*", prettyJSON());
+app.use("*", secureHeaders());
+app.use("*", async (c, next) => {
+  const allowed = c.env.CORS_ORIGIN || c.env.APP_ORIGIN || "http://localhost:5173";
+  return cors({ origin: allowed, credentials: true, allowHeaders: ["Content-Type","Authorization","X-CSRF-Token","X-Requested-With"], allowMethods: ["GET","POST","PUT","PATCH","DELETE","OPTIONS"] })(c, next);
+});
+// Baseline in-isolate rate limit; enforce with Cloudflare Rate Limiting/WAF in production.
+app.use("/api/*", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "api" }));
+app.use("/auth/*", rateLimit({ windowMs: 60_000, max: 30, keyPrefix: "auth" }));
+// CSRF/origin guard for cookie-authenticated mutating requests.
+app.use("*", async (c, next) => {
+  const method = c.req.method.toUpperCase();
+  if (["POST","PUT","PATCH","DELETE"].includes(method)) {
+    const origin = c.req.header("Origin");
+    const allowed = c.env.CORS_ORIGIN || c.env.APP_ORIGIN || "http://localhost:5173";
+    const hasSession = (c.req.header("Cookie") || "").includes("session=");
+    if (hasSession && (!origin || origin !== allowed)) return c.json({ error: "Forbidden origin" }, 403);
+  }
+  await next();
+});
+app.use("*", activityLogger);
+app.route("/health", healthRoutes);
+app.route("/auth", authRoutes);
+app.use("/api/*", authMiddleware);
+app.route("/api/websites", websiteRoutes);
+app.route("/api/integrations", integrationRoutes);
+app.route("/api/keywords", keywordRoutes);
+app.route("/api/clusters", clusterRoutes);
+app.route("/api/content-ideas", contentIdeaRoutes);
+app.route("/api/content-documents", contentDocumentRoutes);
+app.route("/api/content-versions", contentVersionRoutes);
+app.route("/api/seo-audits", seoAuditRoutes);
+app.route("/api/seo-issues", seoIssueRoutes);
+app.route("/api/analytics", analyticsRoutes);
+app.route("/api/automation-jobs", automationJobRoutes);
+app.route("/api/automation-runs", automationRunRoutes);
+app.route("/api/activity", activityRoutes);
+app.notFound((c) => c.json({ error: "not_found", message: "Route not found" }, 404));
+app.onError((err, c) => { console.error("Unhandled error:", err); return c.json({ error: "internal_server_error", message: "An unexpected error occurred" }, 500); });
+export default app;

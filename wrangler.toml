@@ -1,0 +1,28 @@
+name = "blueflutex-growth-engine"
+main = "packages/api/src/index.ts"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./packages/frontend/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "blueflutex-growth-engine-db"
+database_id = "ceb71c6b-595f-4f42-8e72-ccc5686aeed8"
+migrations_dir = "migrations"
+
+
+[observability]
+enabled = true
+
+[[routes]]
+pattern = "seo.blueflutex.in"
+custom_domain = true
+
+[vars]
+ENVIRONMENT = "production"
+CORS_ORIGIN = "https://seo.blueflutex.in"
+APP_ORIGIN = "https://seo.blueflutex.in"

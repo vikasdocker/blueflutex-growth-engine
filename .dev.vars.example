@@ -1,0 +1,11 @@
+# Local development only. Do NOT commit real secrets.
+SESSION_SECRET=replace-with-a-long-random-secret
+CORS_ORIGIN=http://localhost:5173
+APP_ORIGIN=http://localhost:5173
+ENVIRONMENT=development
+# Optional (configure only when integrating real providers)
+# GITHUB_TOKEN=
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# BING_CLIENT_ID=
+# BING_CLIENT_SECRET=

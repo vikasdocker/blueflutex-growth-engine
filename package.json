@@ -1,0 +1,31 @@
+{
+  "name": "blueflutex-growth-engine",
+  "private": true,
+  "version": "1.0.0",
+  "description": "BlueFluteX Organic Growth Engine — centralized SEO automation platform",
+  "workspaces": [
+    "packages/frontend",
+    "packages/api",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=packages/api",
+    "build:api": "npm run build --workspace=packages/api",
+    "build:frontend": "npm run build --workspace=packages/frontend",
+    "build": "npm run build:api && npm run build:frontend",
+    "test": "npm run test --workspace=packages/api && npm run test --workspace=packages/frontend",
+    "lint": "npm run lint --workspace=packages/api && npm run lint --workspace=packages/frontend && npm run lint --workspace=packages/shared",
+    "typecheck": "npm run typecheck --workspace=packages/api && npm run typecheck --workspace=packages/frontend && npm run typecheck --workspace=packages/shared",
+    "db:create": "wrangler d1 create blueflutex-growth-engine",
+    "db:apply": "wrangler d1 migrations apply blueflutex-growth-engine --local",
+    "db:apply:remote": "wrangler d1 migrations apply blueflutex-growth-engine --remote",
+    "deploy": "wrangler deploy",
+    "deploy:dry": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0",
+    "jsdom": "^25.0.0"
+  },
+  "engines": { "node": ">=20" }
+}
