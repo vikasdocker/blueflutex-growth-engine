@@ -62,6 +62,15 @@ app.route("/api/analytics", analyticsRoutes);
 app.route("/api/automation-jobs", automationJobRoutes);
 app.route("/api/automation-runs", automationRunRoutes);
 app.route("/api/activity", activityRoutes);
-app.notFound((c) => c.json({ error: "not_found", message: "Route not found" }, 404));
+app.notFound(async (c) => {
+  const path = new URL(c.req.url).pathname;
+  if (path.startsWith("/api") || path.startsWith("/auth") || path.startsWith("/health")) {
+    return c.json({ error: "not_found", message: "Route not found" }, 404);
+  }
+  // SPA fallback for client-side routes / direct refresh
+  const url = new URL(c.req.url);
+  url.pathname = "/";
+  return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
+});
 app.onError((err, c) => { console.error("Unhandled error:", err); return c.json({ error: "internal_server_error", message: "An unexpected error occurred" }, 500); });
 export default app;
