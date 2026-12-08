@@ -21,7 +21,7 @@ export default function Login() {
       } else {
         await post("/auth/login", { email: form.email, password: form.password });
       }
-      navigate("/");
+      window.location.replace("/");
     } catch (e: any) {
       setError(e.message || (mode === "register" ? "Registration failed" : "Login failed"));
     } finally {
