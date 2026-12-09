@@ -20,10 +20,14 @@ seoAuditRoutes.post("/run", async (c) => {
     const now = new Date().toISOString();
     for (const issue of result.issues) {
       const issueUrl = issue.url || site.domain;
-      const existing = await DB.prepare("SELECT id FROM seo_audits WHERE website_id=? AND check_name=? AND url IS ? AND resolved_at IS NULL LIMIT 1").bind(site.id, issue.issue_type, issueUrl).first<any>();
       const detail = JSON.stringify({ title: issue.title, description: issue.description, recommendation: issue.recommendation, score: result.summary.score, scannedAt: now });
+      const existing = await DB.prepare("SELECT id FROM seo_audits WHERE website_id=? AND check_name=? AND url IS ? AND resolved_at IS NULL LIMIT 1").bind(site.id, issue.issue_type, issueUrl).first<any>();
       if (existing) await DB.prepare("UPDATE seo_audits SET severity=?, detail=?, detected_at=? WHERE id=?").bind(issue.severity, detail, now, existing.id).run();
       else await DB.prepare("INSERT INTO seo_audits (id,website_id,url,check_name,severity,detail,detected_at,resolved_at) VALUES (?,?,?,?,?,?,?,NULL)").bind(crypto.randomUUID(), site.id, issueUrl, issue.issue_type, issue.severity, detail, now).run();
+
+      const ex2 = await DB.prepare("SELECT id FROM seo_issues WHERE website_id=? AND issue_type=? AND url IS ? AND status != 'resolved' LIMIT 1").bind(site.id, issue.issue_type, issueUrl).first<any>();
+      if (ex2) await DB.prepare("UPDATE seo_issues SET severity=?, title=?, description=?, recommendation=?, details_json=?, updated_at=?, detected_at=? WHERE id=?").bind(issue.severity, issue.title, issue.description, issue.recommendation, detail, now, now, ex2.id).run();
+      else await DB.prepare("INSERT INTO seo_issues (id,website_id,issue_type,severity,status,url,title,description,recommendation,details_json,detected_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, issue.issue_type, issue.severity, 'open', issueUrl, issue.title, issue.description, issue.recommendation, detail, now, now, now).run();
     }
     await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,?)")
       .bind(crypto.randomUUID(), c.get("user")?.id ?? null, "seo_audit.run", "website:" + site.id, JSON.stringify({ pagesCrawled: result.summary.pagesCrawled, issueCount: result.summary.issueCount, score: result.summary.score, actorEmail: c.get("user")?.email ?? null }), now).run();
