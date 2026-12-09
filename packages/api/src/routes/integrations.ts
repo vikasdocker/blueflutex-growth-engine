@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
+import { encryptString } from "../lib/crypto";
 export const integrationRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().min(1).max(100), provider: z.enum(["google_search_console","google_analytics","bing_webmaster","github"]), status: z.enum(["disconnected","connected","error"]).default("disconnected"), config_encrypted: z.string().optional().nullable() });
+const Upsert = z.object({ website_id: z.string().min(1).max(100), provider: z.enum(["google_search_console","google_analytics","bing_webmaster","github"]), status: z.enum(["disconnected","connected","error"]).default("disconnected"), config_encrypted: z.string().optional().nullable(), token: z.string().optional().nullable() });
 integrationRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
@@ -34,7 +35,10 @@ integrationRoutes.patch("/:id", uuidParam, async (c) => {
   if (d.website_id!==undefined){f.push("website_id=?");v.push(d.website_id);}
   if (d.provider!==undefined){f.push("provider=?");v.push(d.provider);}
   if (d.status!==undefined){f.push("status=?");v.push(d.status);}
-  if (d.config_encrypted!==undefined){f.push("config_encrypted=?");v.push(d.config_encrypted??null);}
+  if (d.provider === "github" && d.token) {
+    const enc = await encryptString((c.env as any).SESSION_SECRET, d.token);
+    f.push("config_encrypted=?");v.push(JSON.stringify({ encrypted_token: enc }));
+  } else if (d.config_encrypted!==undefined){f.push("config_encrypted=?");v.push(d.config_encrypted??null);}
   f.push("updated_at=?"); v.push(now, c.req.param("id"));
   await DB.prepare(`UPDATE integrations SET ${f.join(",")} WHERE id=?`).bind(...v).run();
   return c.json(await DB.prepare("SELECT * FROM integrations WHERE id=?").bind(c.req.param("id")).first());

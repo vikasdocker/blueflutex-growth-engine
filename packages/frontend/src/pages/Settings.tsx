@@ -16,11 +16,15 @@ export default function Settings() {
   const [googleStatus, setGoogleStatus] = useState<{connected:boolean; email?:string|null} | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ok:boolean;text:string} | null>(null);
+  const [ghSite, setGhSite] = useState("");
+  const [ghToken, setGhToken] = useState("");
+  const [sites, setSites] = useState<any[]>([]);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
   async function load() {
     try {
       const data = await get<{ items: any[] }>("/api/integrations?pageSize=100");
       setIntegrations(data.items ?? []);
+      try { const w = await get<{items:any[]}>("/api/websites?pageSize=100"); setSites(w.items ?? []); } catch {}
       if (user?.role === "admin") {
         const u = await get<{ items: any[] }>("/api/users");
         setUsers(u.items ?? []);
