@@ -39,10 +39,18 @@ internalLinkRoutes.post("/suggest", async (c) => {
     }
   }
 
-  const norm = (v:any) => String(v||"").toLowerCase().replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim();
-  const containsTerm = (hay:string, term:string) => {
-    const t = norm(term); if (!t || t.length < 3) return false;
-    return norm(hay).includes(t);
+  const stop = new Set(["a","an","the","and","or","for","to","of","in","on","by","with","how","what","is","are","from","your","guide","best","vs","practical","online"]);
+  const norm = (v:any) => String(v||"").toLowerCase().replace(/[^a-z0-9s-]/g," ").replace(/s+/g," ").trim();
+  const toks = (v:any) => norm(v).split(" ").map((x:string)=>x.trim()).filter((x:string)=>x.length>2 && !stop.has(x));
+  const overlap = (a:string[], b:string[]) => { const bs=new Set(b); let n=0; for(const t of a) if(bs.has(t)) n++; return n; };
+  const scoreMatch = (hay:string, term:string) => {
+    const t = norm(term); if (!t || t.length < 3) return {score:0, reason:""};
+    const hn = norm(hay);
+    if (hn.includes(t)) return {score:100, reason:"exact term match"};
+    const A=toks(term), B=toks(hay); if(!A.length||!B.length) return {score:0, reason:""};
+    const o = overlap(A,B); const pct = o / Math.max(1, A.length);
+    const score = Math.round(pct*100) + Math.min(20,o*10);
+    return {score, reason:"token overlap " + o + "/" + A.length};
   };
 
   const suggestions: any[] = [];
@@ -53,8 +61,9 @@ internalLinkRoutes.post("/suggest", async (c) => {
     const terms = [doc.title, doc.seo_title, ...targetKeywords].filter(Boolean).map(String);
     for (const page of pages) {
       const hay = (page.title || "") + " " + (page.h1 || "") + " " + (page.url || "");
-      const matched = terms.find(t => containsTerm(hay, t) || containsTerm(t, page.title || ""));
-      if (matched && page.url && !String(page.url).includes(String(doc.slug||"___"))) {
+      let best = {score:0, reason:"", term:""};
+      for (const t of terms) { const m = scoreMatch(hay, t); if (m.score > best.score) best = { score:m.score, reason:m.reason, term: String(t) }; }
+      if (best.score >= 45 && page.url && !String(page.url).includes(String(doc.slug||"___"))) {
         suggestions.push({
           type: "link_to_content_doc",
           source_url: page.url,
@@ -62,8 +71,9 @@ internalLinkRoutes.post("/suggest", async (c) => {
           target_slug: doc.slug,
           target_title: doc.title,
           suggested_anchor: targetKeywords[0] || doc.title,
-          reason: `Source page text matches doc keyword/title (${matched})`,
-          confidence: "medium",
+          reason: "Source page matches '" + best.term + "' (" + best.reason + ", score " + best.score + ")",
+          confidence: best.score >= 100 ? "high" : "medium",
+          score: best.score,
         });
       }
     }
