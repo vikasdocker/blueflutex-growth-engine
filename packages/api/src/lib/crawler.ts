@@ -38,6 +38,22 @@ async function crawlPage(url:string,timeoutMs:number):Promise<Page>{
   }catch(e:any){ return {url,finalUrl:url,status:0,ms:0,title:null,description:null,canonical:null,h1:[],h2Count:0,imagesMissingAlt:0,noindex:false,err:String(e?.message||e)}; }
 }
 
+
+export async function crawlPublicPage(url:string){
+  const timeoutMs=8000;
+  const page = await crawlPage(url, timeoutMs);
+  const bodyText = "";
+  return {
+    url: page.finalUrl || url,
+    status: page.status,
+    title: page.title,
+    metaDescription: page.description,
+    h1: page.h1?.[0] || null,
+    wordCount: 0,
+    error: page.err || null,
+  };
+}
+
 export async function runSeoAudit(website:{id:string;name:string;domain:string;sitemap_url:string|null}, maxPages=10){
   const origin=new URL(website.domain).origin; const timeoutMs=8000; const issues:CrawlIssue[]=[]; const notes:string[]=[];
   let dis:string[]=[];

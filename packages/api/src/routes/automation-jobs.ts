@@ -65,8 +65,23 @@ export async function executeAutomationJob(env: AppEnv["Bindings"], job: any, ac
         else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,impressions,clicks,ctr,position,opportunity_score,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', impressions, clicks, ctrv, position, opportunity, new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
       }
       summary = { ok:true, site: site.name, siteUrl, rows: rows.length, inserted, updated, start, end };
+    } else if (job.type === "competitor_crawl") {
+      if (!job.website_id) throw new Error("competitor_crawl job requires website_id");
+      const comps = await DB.prepare("SELECT id,name,domain FROM competitors WHERE website_id=? ORDER BY created_at DESC LIMIT 10").bind(job.website_id).all<any>();
+      const { crawlPublicPage } = await import("../lib/crawler");
+      let crawled = 0; const results: any[] = [];
+      for (const comp of (comps.results||[])) {
+        try {
+          const crawledPage = await crawlPublicPage(comp.domain);
+          const pageId = crypto.randomUUID(); const now = new Date().toISOString();
+          await DB.prepare("INSERT INTO competitor_pages (id,competitor_id,url,title,meta_description,h1,word_count,fetched_at) VALUES (?,?,?,?,?,?,?,?)")
+            .bind(pageId, comp.id, crawledPage.url, crawledPage.title, crawledPage.metaDescription, crawledPage.h1, crawledPage.wordCount, now).run();
+          crawled++; results.push({ competitor: comp.name, url: crawledPage.url, ok:true });
+        } catch (e:any) { results.push({ competitor: comp.name, ok:false, error: String(e?.message||e) }); }
+      }
+      summary = { ok:true, competitors: (comps.results||[]).length, crawled, results: results.slice(0,20) };
     } else {
-      throw new Error(`Unsupported job type: ${job.type}. Supported: google_sync, seo_audit, keyword_discover`);
+      throw new Error(`Unsupported job type: ${job.type}. Supported: google_sync, seo_audit, keyword_discover, competitor_crawl`);
     }
     const finished = new Date().toISOString();
     await DB.prepare("UPDATE automation_runs SET status='completed', finished_at=?, output_summary=?, error_message=NULL WHERE id=?").bind(finished, JSON.stringify(summary).slice(0, 4000), runId).run();
