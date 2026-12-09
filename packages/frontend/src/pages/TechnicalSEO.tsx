@@ -30,12 +30,14 @@ export default function TechnicalSEO() {
         <div><h1>Technical SEO</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Real crawl checks: sitemap, robots, titles/meta, headings, canonicals, broken links, noindex, image alt.</p></div>
         <div style={{display:"flex",gap:"var(--space-2)",alignItems:"center"}}>
           <select value={websiteId} onChange={e=>setWebsiteId(e.target.value)} style={{padding:"8px 10px",border:"1px solid var(--color-border)",borderRadius:8,background:"var(--color-surface)"}}>
+            <option value="">Select website</option>
             {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <Button onClick={runAudit} disabled={running || !websiteId}>{running?"Running audit...":"Run audit"}</Button>
         </div>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
+      {!websiteId && sites.length===0 && <Alert variant="info">No websites found. Add a website first, then run an audit.</Alert>}
       {runResult && <Alert variant="success">Audit complete: score {runResult.score}/100, {runResult.pagesCrawled} pages crawled, {runResult.issueCount} issues ({runResult.critical} critical, {runResult.errors} errors, {runResult.warnings} warnings). Heuristic score, not a Google ranking score.</Alert>}
       <div className="metrics-grid">
         <MetricCard label="Info" value={counts.info} />

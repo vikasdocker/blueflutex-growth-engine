@@ -6,13 +6,13 @@ import { runSeoAudit } from "../lib/crawler";
 export const seoAuditRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
 const Upsert = z.object({ website_id: z.string().uuid(), url: z.string().min(1).max(1000), check_name: z.string().min(1).max(255), severity: z.enum(["info","warning","error","critical"]), detail: z.string().optional().nullable(), resolved: z.boolean().default(false) });
-const RunBody = z.object({ website_id: z.string().uuid(), max_pages: z.coerce.number().int().min(1).max(25).default(10) });
+const RunBody = z.object({ website_id: z.string().min(1).max(100), max_pages: z.coerce.number().int().min(1).max(25).default(10) });
 seoAuditRoutes.post("/run", async (c) => {
   const user = c.get("user");
   if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
   const { DB } = c.env;
   let body: any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
-  const p = RunBody.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
+  const p = RunBody.safeParse(body); if (!p.success) return c.json({ error:"validation_error", message: "Invalid request body", issues: p.error.flatten().fieldErrors }, 400);
   const site = await DB.prepare("SELECT id,name,domain,sitemap_url FROM websites WHERE id=?").bind(p.data.website_id).first<any>();
   if (!site) return c.json({ error:"not_found", message:"Website not found" }, 404);
   try {
