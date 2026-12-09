@@ -24,8 +24,8 @@ seoAuditRoutes.post("/run", async (c) => {
       if (existing) await DB.prepare("UPDATE seo_audits SET severity=?, detail=?, detected_at=? WHERE id=?").bind(issue.severity, detail, now, existing.id).run();
       else await DB.prepare("INSERT INTO seo_audits (id,website_id,url,check_name,severity,detail,detected_at,resolved_at) VALUES (?,?,?,?,?,?,?,NULL)").bind(crypto.randomUUID(), site.id, issue.url, issue.issue_type, issue.severity, detail, now).run();
     }
-    await DB.prepare("INSERT INTO activity_logs (id, actor_type, actor_name, action, entity_type, entity_id, details, created_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(), "user", c.get("user")?.email ?? "admin", "seo_audit.run", "website", site.id, JSON.stringify({ pagesCrawled: result.summary.pagesCrawled, issueCount: result.summary.issueCount, score: result.summary.score }), now).run();
+    await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(), c.get("user")?.email ?? "admin", "seo_audit.run", "website:" + site.id, JSON.stringify({ pagesCrawled: result.summary.pagesCrawled, issueCount: result.summary.issueCount, score: result.summary.score }), now).run();
     return c.json({ ok: true, summary: result.summary, issues: result.issues, pages: result.pages });
   } catch (e: any) {
     return c.json({ error:"audit_failed", message: String(e?.message || e) }, 500);
