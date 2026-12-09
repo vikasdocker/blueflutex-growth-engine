@@ -71,3 +71,13 @@
 1. Configure GitHub token for CalcSpace and run one real publish end-to-end (verify commit/file URL), then extend to other sites when repo access is configured.
 2. Add internal-link suggestions + content brief optimization using real crawled pages/keywords (no AI required first).
 3. Add retry/backoff metadata and job-type-specific schedules/guards; keep within Worker limits.
+
+## 2026-12-09 follow-up (deployed & verified)
+- Publishing (Phase 9/11 bridge): real GitHub publish endpoint/check + Settings token/readiness UI + Content publish action. `GITHUB_TOKEN` configured in Worker. Verified real publish commits:
+  - CalcSpace: `vikasdocker/calcspace` commit `3a1d1c7d9fb04751a2ca4362c7e6669c9d74fbb0` (`content/seo/10000-loan-over-3-years-calculator-practical-guide.md`)
+  - Plainly: `vikasdocker/plainly-pdf` commit `e2eb9ccb9ab0bd00aeae2bf60ae4345a22055910` (`content/seo/copy-text-from-pdf-online-practical-guide.md`)
+  - Compressed: `vikasdocker/compressed` commit `193b2602c644b519533bc0f8d81c8256b324e052` (`content/seo/high-compressed-browse-compressed-files-downloads.md`)
+- Repos/branches configured in D1 for all 3 sites (CalcSpace/Plainly/Compressed).
+- Internal links (Phase 8 support): deterministic `POST /api/internal-links/suggest` + Content UI section; uses real crawled pages + real keywords/docs (no AI/fake metrics). Verified prod 200.
+- Automation (Phase 12): supports `google_sync`, `seo_audit`, `keyword_discover`, `competitor_crawl`; UI can create/run jobs; cron trigger deployed.
+- Remaining blockers: no Bing integration; no GA4 property data rows for window in some cases (handled as no-fake-data); GSC service-account flow not used (OAuth works); Compressed had 0 GSC query rows so draft used real homepage metadata.
