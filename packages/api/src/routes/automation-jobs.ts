@@ -41,8 +41,32 @@ export async function executeAutomationJob(env: AppEnv["Bindings"], job: any, ac
       for (const row of (openAudits.results || [])) { const k = row.check_name + "::" + row.url; let src = ""; try { src = JSON.parse(row.detail || "{}").source || ""; } catch {} if (!seen.has(k) && src === "crawler") await DB.prepare("UPDATE seo_audits SET resolved_at=? WHERE id=?").bind(now, row.id).run(); }
       const openIssues = await DB.prepare("SELECT id,issue_type,url,details_json FROM seo_issues WHERE website_id=? AND status != 'resolved'").bind(site.id).all<any>();
       for (const row of (openIssues.results || [])) { const k = row.issue_type + "::" + row.url; let src = ""; try { src = JSON.parse(row.details_json || "{}").source || ""; } catch {} if (!seen.has(k) && src === "crawler") await DB.prepare("UPDATE seo_issues SET status='resolved', resolved_at=?, updated_at=? WHERE id=?").bind(now, now, row.id).run(); }
+    } else if (job.type === "keyword_discover") {
+      if (!job.website_id) throw new Error("keyword_discover job requires website_id");
+      const site = await DB.prepare("SELECT id,name,domain,search_console_property FROM websites WHERE id=?").bind(job.website_id).first<any>();
+      if (!site) throw new Error("Website not found for job");
+      // import real GSC query rows (same logic as /api/keywords/discover)
+      const integ = await DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
+      let cfg:any={}; try{ cfg = integ?.config_encrypted ? JSON.parse(integ.config_encrypted) : {}; }catch{}
+      let siteUrl = cfg.matched_site_url || site.search_console_property || null;
+      if (!siteUrl) throw new Error("No matching GSC property found for site");
+      const { googleApiFetch } = await import("../lib/google");
+      const end = new Date(Date.now()-24*60*60*1000).toISOString().slice(0,10);
+      const start = new Date(Date.now()-28*24*60*60*1000).toISOString().slice(0,10);
+      const data = await googleApiFetch(env, "https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(siteUrl) + "/searchAnalytics/query", { method:'POST', body: JSON.stringify({ startDate:start, endDate:end, dimensions:['query'], rowLimit:50 }) });
+      const rows = (data?.rows||[]) as Array<{keys:string[]; clicks?:number; impressions?:number; ctr?:number; position?:number}>;
+      const score = (impr:number, ctr:number, pos:number) => Math.round(Math.max(0, Math.min(100, Math.min(40, Math.log10(impr + 1) * 20) + Math.min(35, Math.max(0, (pos - 1) * 2.2)) + Math.min(25, Math.max(0, (0.15 - ctr) * 120)))));
+      let inserted=0, updated=0;
+      for (const r of rows) {
+        const term = (r.keys?.[0]||'').trim(); if(!term) continue;
+        const impressions = Math.round(r.impressions || 0); const clicks = Math.round(r.clicks || 0); const ctrv = Number(r.ctr || 0); const position = Number(r.position || 0); const opportunity = score(impressions, ctrv, position);
+        const existing = await DB.prepare("SELECT id FROM keywords WHERE website_id=? AND lower(term)=lower(?) LIMIT 1").bind(site.id, term).first<any>();
+        if (existing) { await DB.prepare("UPDATE keywords SET source='gsc', impressions=?, clicks=?, ctr=?, position=?, opportunity_score=?, updated_at=datetime('now') WHERE id=?").bind(impressions, clicks, ctrv, position, opportunity, existing.id).run(); updated++; }
+        else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,impressions,clicks,ctr,position,opportunity_score,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', impressions, clicks, ctrv, position, opportunity, new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
+      }
+      summary = { ok:true, site: site.name, siteUrl, rows: rows.length, inserted, updated, start, end };
     } else {
-      throw new Error(`Unsupported job type: ${job.type}. Supported: google_sync, seo_audit`);
+      throw new Error(`Unsupported job type: ${job.type}. Supported: google_sync, seo_audit, keyword_discover`);
     }
     const finished = new Date().toISOString();
     await DB.prepare("UPDATE automation_runs SET status='completed', finished_at=?, output_summary=?, error_message=NULL WHERE id=?").bind(finished, JSON.stringify(summary).slice(0, 4000), runId).run();
@@ -64,28 +88,22 @@ export async function runDueAutomationJobs(env: AppEnv["Bindings"], cron: string
   const { results } = await DB.prepare("SELECT * FROM automation_jobs WHERE enabled=1 ORDER BY updated_at DESC LIMIT 20").all<any>();
   const jobs = (results || []).filter((j: any) => {
     if (!j.cron) return false;
-    if (j.cron === "manual") return false;
-    if (j.cron === "*" || j.cron === cron) return true;
-    // simple support: "@daily" runs on 0 0 * * * etc.
-    if (j.cron === "@daily" && cron === "0 0 * * *") return true;
-    if (j.cron === "@hourly" && cron === "0 * * * *") return true;
-    return false;
+    const c = String(j.cron).trim();
+    return c === cron || c === "0 */6 * * *" || c === "*" || c === "@every_6h";
   });
   const out: any[] = [];
-  for (const job of jobs.slice(0, 5)) { // safety cap for worker limits
-    try { out.push(await executeAutomationJob(env, job, null)); }
-    catch (e: any) { out.push({ ok: false, job_id: job.id, type: job.type, error: String(e?.message || e) }); }
+  for (const j of jobs) {
+    try { out.push(await executeAutomationJob(env, j, null)); }
+    catch (e: any) { out.push({ ok: false, job_id: j.id, type: j.type, error: String(e?.message || e) }); }
   }
-  await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(), null, "automation.cron", "cron:" + cron, JSON.stringify({ cron, matched: jobs.length, ran: out.length })).run();
-  return { cron, matched: jobs.length, ran: out.length, results: out };
+  return { cron, checked: (results || []).length, ran: out.length, results: out };
 }
 
 automationJobRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
   const { page, pageSize } = p.data; const off = (page-1)*pageSize;
-  const [items, count] = await Promise.all([DB.prepare("SELECT * FROM automation_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(pageSize
-, off).all(), DB.prepare("SELECT COUNT(*) as n FROM automation_jobs").first()]);
+  const [items, count] = await Promise.all([DB.prepare("SELECT * FROM automation_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(pageSize, off).all(), DB.prepare("SELECT COUNT(*) as n FROM automation_jobs").first()]);
   return c.json({ items: items.results, total: (count as any)?.n ?? 0, page, pageSize });
 });
 automationJobRoutes.get("/:id", uuidParam, async (c) => {
