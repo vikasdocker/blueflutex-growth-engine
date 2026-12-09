@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
+import { executeAutomationJob } from "./automation-jobs";
 export const automationRunRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
 const Upsert = z.object({ job_id: z.string().min(1).max(100), status: z.enum(["idle","scheduled","running","completed","failed","cancelled"]), output_summary: z.string().optional().nullable(), error_message: z.string().optional().nullable() });
@@ -20,6 +21,21 @@ automationRunRoutes.get("/:id", uuidParam, async (c) => {
 automationRunRoutes.get("/job/:jobId", async (c) => {
   const { DB } = c.env; const rows = await DB.prepare("SELECT * FROM automation_runs WHERE job_id=? ORDER BY started_at DESC LIMIT 50").bind(c.req.param("jobId")).all();
   return c.json({ items: rows.results, total: rows.results.length, page: 1, pageSize: rows.results.length });
+});
+
+automationRunRoutes.post("/:id/retry", uuidParam, async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  const { DB } = c.env;
+  const run = await DB.prepare("SELECT * FROM automation_runs WHERE id=?").bind(c.req.param("id")).first<any>();
+  if (!run) return c.json({ error:"not_found", message:"Automation run not found" }, 404);
+  const job = await DB.prepare("SELECT * FROM automation_jobs WHERE id=?").bind(run.job_id).first<any>();
+  if (!job) return c.json({ error:"not_found", message:"Automation job not found" }, 404);
+  try {
+    const result = await executeAutomationJob(c.env, job, user.id);
+    return c.json({ ...result, retried_run_id: run.id });
+  } catch(e:any) {
+    return c.json({ error:"job_failed", message:String(e?.message || e) }, 500);
+  }
 });
 automationRunRoutes.post("/", async (c) => {
   let body: any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
