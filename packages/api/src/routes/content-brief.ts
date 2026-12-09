@@ -10,6 +10,7 @@ const norm = (v:any) => String(v||"").toLowerCase().replace(/[^a-z0-9\s-]/g," ")
 const toks = (v:any) => norm(v).split(" ").map((x:string)=>x.trim()).filter((x:string)=>x.length>2 && !stop.has(x));
 
 contentBriefRoutes.post("/generate", async (c) => {
+  try {
   let body:any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
   const p = Body.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues:p.error.flatten().fieldErrors }, 400);
   const { DB } = c.env;
@@ -43,8 +44,6 @@ contentBriefRoutes.post("/generate", async (c) => {
     return hay.includes(termNorm) || toks(term).some(t=>t.length>3 && hay.includes(t));
   }).slice(0,10).map(p => ({ url:p.url, title:p.title, meta_description:p.meta_description, h1:p.h1, word_count:p.word_count }));
 
-  const ownPages = await DB.prepare("SELECT url,title,h1,word_count,status_code FROM competitor_pages WHERE competitor_id IN (SELECT id FROM competitors WHERE website_id=? ) LIMIT 0").bind(site.id).all<any>(); // intentionally none; own pages come from crawl/audit only
-  void ownPages;
 
   const outline = [
     `H1: ${term}`,
@@ -72,6 +71,9 @@ contentBriefRoutes.post("/generate", async (c) => {
     ],
     method: "Deterministic brief builder (real DB data only)."
   });
+  } catch (e:any) {
+    return c.json({ error: "brief_failed", message: String(e?.message || e) }, 500);
+  }
 });
 
 export default contentBriefRoutes;
