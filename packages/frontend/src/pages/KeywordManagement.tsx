@@ -16,6 +16,7 @@ export default function KeywordManagement() {
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
   async function load() { try { const [k,w] = await Promise.all([get<{ items: any[] }>("/api/keywords?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50")]); setKeywords(k.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id);} catch (e: any) { setError(e.message); } finally { setLoading(false); } }
   async function discover(){ if(!websiteId) return; setRunning(true); setError(null); setMsg(null); try{ const r:any = await post('/api/keywords/discover',{website_id:websiteId, days:28, limit:50}); setMsg(`Imported real GSC queries for ${r.site}: ${r.inserted} new, ${r.updated} existing (${r.rows} rows, ${r.start}..${r.end}). No volume/difficulty fabricated.`); await load(); } catch(e:any){ setError(e.message); } finally { setRunning(false); } }
+  async function autoCluster(){ if(!websiteId) return; setRunning(true); setError(null); setMsg(null); try{ const r:any = await post('/api/clusters/auto',{website_id:websiteId}); setMsg(`Clustered ${r.assigned} keywords into ${r.createdClusters} new clusters (total keywords ${r.totalKeywords}). ${r.note||''}`); await load(); } catch(e:any){ setError(e.message); } finally { setRunning(false); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
@@ -26,7 +27,8 @@ export default function KeywordManagement() {
             <option value="">Select website</option>
             {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <Button onClick={discover} disabled={running||!websiteId}>{running?"Importing...":"Import GSC queries"}</Button>
+          <Button onClick={discover} disabled={running||!websiteId}>{running?"Working...":"Import GSC queries"}</Button>
+          <Button variant="secondary" onClick={autoCluster} disabled={running||!websiteId}>Auto-cluster</Button>
         </div>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
