@@ -12,6 +12,7 @@ export default function TechnicalSEO() {
   const [websiteId, setWebsiteId] = useState("");
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<any>(null);
+  const [checklist, setChecklist] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
@@ -20,6 +21,11 @@ export default function TechnicalSEO() {
     if (!websiteId) return; setRunning(true); setError(null); setRunResult(null);
     try { const r = await post<any>("/api/seo-audits/run", { website_id: websiteId, max_pages: 10 }); setRunResult(r.summary); await load(); }
     catch (e:any) { setError(e.message); } finally { setRunning(false); }
+  }
+  async function loadChecklist() {
+    if (!websiteId) return; setError(null);
+    try { const r:any = await get('/api/indexing/checklist/' + encodeURIComponent(websiteId)); setChecklist(r); }
+    catch(e:any){ setError(e.message); }
   }
   function detailText(v:any){ if(!v) return ""; try{ const o=typeof v==="string"?JSON.parse(v):v; return o.title ? o.title + (o.description?": "+o.description:"") : JSON.stringify(o); } catch { return String(v); } }
   if (!user) return null;
@@ -35,11 +41,17 @@ export default function TechnicalSEO() {
             {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <Button onClick={runAudit} disabled={running || !websiteId}>{running?"Running audit...":"Run audit"}</Button>
+          <Button variant="secondary" onClick={loadChecklist} disabled={!websiteId}>Indexing checklist</Button>
         </div>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
       {!websiteId && sites.length===0 && <Alert variant="info">No websites found. Add a website first, then run an audit.</Alert>}
       {runResult && <Alert variant="success">Audit complete: score {runResult.score}/100, {runResult.pagesCrawled} pages crawled, {runResult.issueCount} issues ({runResult.critical} critical, {runResult.errors} errors, {runResult.warnings} warnings). Heuristic score, not a Google ranking score.</Alert>}
+      {checklist && <Card><CardBody><CardHeader title="Indexing readiness checklist (real data)" />
+        <p style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>{(checklist.notes||[])[0]}</p>
+        <p style={{fontSize:13,marginBottom:12}}>Passed: {checklist.summary?.passed}/{checklist.summary?.total} | Ready for indexing review: {String(checklist.summary?.readyForIndexingReview)}</p>
+        <div className="table-wrapper"><DataTable columns={[{key:"label",label:"Check"},{key:"ok",label:"Status"},{key:"detail",label:"Detail"}]} data={checklist.items||[]} renderCell={(v:any,col:string)=> col==="ok" ? <Badge variant={v?"success":"warning"}>{v?"OK":"Missing"}</Badge> : <span style={{fontSize:12}}>{String(v ?? "")}</span>} /></div>
+      </CardBody></Card>}
       <div className="metrics-grid">
         <MetricCard label="Info" value={counts.info} />
         <MetricCard label="Warnings" value={counts.warning} />
