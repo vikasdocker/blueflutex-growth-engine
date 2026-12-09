@@ -4,7 +4,7 @@ import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
 export const analyticsRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().uuid(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), source: z.enum(["gsc","ga4","bing"]), impressions: z.coerce.number().int().nonnegative().optional().nullable(), clicks: z.coerce.number().int().nonnegative().optional().nullable(), ctr: z.coerce.number().optional().nullable(), position: z.coerce.number().optional().nullable(), sessions: z.coerce.number().int().nonnegative().optional().nullable(), indexed_pages: z.coerce.number().int().nonnegative().optional().nullable() });
+const Upsert = z.object({ website_id: z.string().min(1).max(100), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), source: z.enum(["gsc","ga4","bing"]), impressions: z.coerce.number().int().nonnegative().optional().nullable(), clicks: z.coerce.number().int().nonnegative().optional().nullable(), ctr: z.coerce.number().optional().nullable(), position: z.coerce.number().optional().nullable(), sessions: z.coerce.number().int().nonnegative().optional().nullable(), indexed_pages: z.coerce.number().int().nonnegative().optional().nullable() });
 analyticsRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);

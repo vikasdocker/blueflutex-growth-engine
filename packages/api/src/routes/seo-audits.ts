@@ -5,7 +5,7 @@ import { AppEnv } from "../types";
 import { runSeoAudit } from "../lib/crawler";
 export const seoAuditRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().uuid(), url: z.string().min(1).max(1000), check_name: z.string().min(1).max(255), severity: z.enum(["info","warning","error","critical"]), detail: z.string().optional().nullable(), resolved: z.boolean().default(false) });
+const Upsert = z.object({ website_id: z.string().min(1).max(100), url: z.string().min(1).max(1000), check_name: z.string().min(1).max(255), severity: z.enum(["info","warning","error","critical"]), detail: z.string().optional().nullable(), resolved: z.boolean().default(false) });
 const RunBody = z.object({ website_id: z.string().min(1).max(100), max_pages: z.coerce.number().int().min(1).max(25).default(10) });
 seoAuditRoutes.post("/run", async (c) => {
   const user = c.get("user");

@@ -12,6 +12,7 @@ export default function Competitors() {
   const [items, setItems] = useState<any[]>([]);
   const [pages, setPages] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
+  const [gap, setGap] = useState<any>(null);
   const [form, setForm] = useState({ name: "", domain: "", sitemap_url: "", notes: "" });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -26,8 +27,13 @@ export default function Competitors() {
     catch(e:any){ setError(e.message); } finally { setLoading(false); }
   }
   async function loadCompetitors(wid:string) {
-    try { const r = await get<{items:any[]}>(`/api/competitors?website_id=${encodeURIComponent(wid)}`); setItems(r.items??[]); setPages([]); setSelected(null); }
+    try { const r = await get<{items:any[]}>(`/api/competitors?website_id=${encodeURIComponent(wid)}`); setItems(r.items??[]); setPages([]); setSelected(null); setGap(null); }
     catch(e:any){ setError(e.message); }
+  }
+  async function loadGap() {
+    if(!websiteId) return; setBusy(true); setError(null);
+    try { const r:any = await get('/api/competitors/gap/' + encodeURIComponent(websiteId)); setGap(r); }
+    catch(e:any){ setError(e.message); } finally { setBusy(false); }
   }
   async function add(e: React.FormEvent) {
     e.preventDefault(); if(!websiteId) return; setBusy(true); setError(null); setMsg(null);
@@ -60,6 +66,7 @@ export default function Competitors() {
           <option value="">Select website</option>
           {sites.map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
+        <Button variant="secondary" onClick={loadGap} disabled={busy||!websiteId}>Run keyword gap</Button>
       </div>
     </div>
     {error && <Alert variant="error">{error}</Alert>}
@@ -85,6 +92,17 @@ export default function Competitors() {
         )}
       </div>
     </CardBody></Card>
+    <div style={{height:"var(--space-4)"}} />
+    {gap && <Card><CardBody><CardHeader title="Keyword gap (real GSC keywords vs crawled competitor pages)" />
+      <p style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>{gap.summary?.method}</p>
+      <p style={{fontSize:13,marginBottom:12}}>Competitors: {gap.summary?.competitors} | Pages scanned: {gap.summary?.competitorPagesScanned} | Keywords analyzed: {gap.summary?.keywordsAnalyzed} | Gaps: {gap.summary?.gapCount} | Covered: {gap.summary?.coveredCount}</p>
+      <div className="table-wrapper">
+        {(gap.gaps||[]).length===0 ? <EmptyState title="No gaps found" description="Import GSC keywords and crawl competitors first, or all keywords were matched." /> : (
+          <DataTable columns={[{key:"term",label:"Keyword gap"},{key:"impressions",label:"Impr."},{key:"position",label:"Pos."},{key:"opportunity_score",label:"Opportunity"},{key:"intent",label:"Intent"}]} data={gap.gaps}
+            renderCell={(v:any,col:string)=> col==="opportunity_score" ? <Badge variant={Number(v)>=50?"warning":"neutral"}>{String(v ?? "")}</Badge> : <span style={{fontSize:12}}>{String(v ?? "")}</span>} />
+        )}
+      </div>
+    </CardBody></Card>}
     <div style={{height:"var(--space-4)"}} />
     <Card><CardBody><CardHeader title={selected ? `Crawled pages: ${selected.name}` : "Crawled pages"} />
       <div className="table-wrapper">

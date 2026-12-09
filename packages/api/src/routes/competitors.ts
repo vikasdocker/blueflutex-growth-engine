@@ -79,4 +79,47 @@ competitorRoutes.get("/:id/pages", uuidParam, async (c) => {
   return c.json({ items: results || [] });
 });
 
+competitorRoutes.get("/gap/:websiteId", async (c) => {
+  const websiteId = c.req.param("websiteId");
+  const DB = c.env.DB;
+  const site = await DB.prepare("SELECT id,name,domain FROM websites WHERE id=?").bind(websiteId).first<any>();
+  if (!site) return c.json({ error: "not_found", message: "Website not found" }, 404);
+  const kws = await DB.prepare("SELECT term,impressions,clicks,ctr,position,opportunity_score,intent,status FROM keywords WHERE website_id=? ORDER BY COALESCE(opportunity_score,0) DESC, COALESCE(impressions,0) DESC LIMIT 200").bind(websiteId).all<any>();
+  const comps = await DB.prepare("SELECT id,name,domain FROM competitors WHERE website_id=? ORDER BY created_at DESC LIMIT 20").bind(websiteId).all<any>();
+  const compIds = (comps.results||[]).map((x:any)=>x.id);
+  let pages:any[] = [];
+  if (compIds.length) {
+    const placeholders = compIds.map(()=>"?").join(",");
+    const res = await DB.prepare(`SELECT competitor_id,url,title,meta_description,h1,word_count FROM competitor_pages WHERE competitor_id IN (${placeholders}) ORDER BY fetched_at DESC LIMIT 300`).bind(...compIds).all<any>();
+    pages = res.results || [];
+  }
+  const norm = (v:any) => String(v||"").toLowerCase();
+  const corpus = pages.map(p => norm(p.title) + " " + norm(p.meta_description) + " " + norm(p.h1) + " " + norm(p.url));
+  const hasTerm = (term:string) => {
+    const t = norm(term).trim();
+    if (!t) return false;
+    return corpus.some(text => text.includes(t));
+  };
+  const gaps:any[] = [];
+  const covered:any[] = [];
+  for (const k of (kws.results||[])) {
+    const item = { term: k.term, impressions: k.impressions, clicks: k.clicks, ctr: k.ctr, position: k.position, opportunity_score: k.opportunity_score, intent: k.intent, status: k.status };
+    if (hasTerm(k.term)) covered.push(item); else gaps.push(item);
+  }
+  return c.json({
+    ok: true,
+    website: { id: site.id, name: site.name, domain: site.domain },
+    summary: {
+      competitors: (comps.results||[]).length,
+      competitorPagesScanned: pages.length,
+      keywordsAnalyzed: (kws.results||[]).length,
+      gapCount: gaps.length,
+      coveredCount: covered.length,
+      method: "Deterministic text match: checks if real GSC keyword term appears in crawled competitor title/meta/H1/URL. No fake volumes or AI guesses."
+    },
+    gaps: gaps.slice(0,100),
+    covered: covered.slice(0,100),
+  });
+});
+
 export default competitorRoutes;
