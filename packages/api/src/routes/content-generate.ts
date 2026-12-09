@@ -35,7 +35,7 @@ contentGenerateRoutes.post("/", async (c) => {
   ];
   let ai;
   try {
-    ai = await generateWithZynx(prompt, { baseUrl: (c.env as any).ZYNX_API_URL || "https://zynx.blueflutex.in", model: (c.env as any).ZYNX_MODEL || undefined, timeoutMs: 45000 });
+    ai = await generateWithZynx(prompt, { baseUrl: (c.env as any).ZYNX_API_URL || "https://zynx.blueflutex.in", model: (c.env as any).ZYNX_MODEL || undefined, timeoutMs: 90000 });
   } catch (e: any) {
     return c.json({ error: "ai_generation_failed", message: String(e?.message || e) }, 502);
   }
