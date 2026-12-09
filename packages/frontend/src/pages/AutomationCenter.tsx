@@ -33,14 +33,21 @@ export default function AutomationCenter() {
     try { const r:any = await post('/api/automation-jobs/presets/all', {}); setMsg('Presets for all sites: created ' + r.created + ', skipped ' + r.skipped + '.'); await load(); }
     catch(e:any){ setError(e.message); }
   }
+  async function runDueNow() {
+    if (!confirm('Run due automation jobs now? This executes real jobs (sync/crawl) for enabled schedules.')) return;
+    setError(null); setMsg(null);
+    try { const r:any = await post('/api/automation-jobs/run-due', { cron: '0 */6 * * *' }); setMsg('Due run complete: checked ' + r.checked + ', ran ' + r.ran + '.'); await load(); }
+    catch(e:any){ setError(e.message); }
+  }
   async function toggle(id: string, enabled: boolean) { try { await patch(`/api/automation-jobs/${id}`, { enabled }); load(); } catch (e: any) { setError(e.message); } }
   async function runNow(id: string) { try { const r:any = await post(`/api/automation-jobs/${id}/run`, {}); setError(null); alert('Job completed: ' + (r.type||'job')); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Delete this job?")) return; try { await del(`/api/automation-jobs/${id}`); load(); } catch (e: any) { setError(e.message); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)", gap:"var(--space-3)", flexWrap:"wrap" }}>
         <div><h1>Automation Center</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Scheduled jobs, execution history, retry management. Supported real job types: <code>google_sync</code>, <code>seo_audit</code>, <code>keyword_discover</code>, <code>competitor_crawl</code>.</p></div>
+        <Button variant="secondary" onClick={runDueNow}>Run due jobs now</Button>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
       {msg && <Alert variant="success">{msg}</Alert>}
@@ -66,7 +73,7 @@ export default function AutomationCenter() {
         <div className="table-wrapper">
         {jobs.length === 0 ? (<EmptyState title="No automation jobs" description="Create scheduled jobs to run SEO tasks automatically." />) : (
           <DataTable columns={[
-            { key: "type", label: "Type" }, { key: "cron", label: "Cron" }, { key: "status", label: "Status" }, { key: "enabled", label: "Enabled" }, { key: "actions", label: "Actions" },
+            { key: "type", label: "Type" }, { key: "website_id", label: "Website" }, { key: "cron", label: "Cron" }, { key: "status", label: "Status" }, { key: "last_run_at", label: "Last run" }, { key: "enabled", label: "Enabled" }, { key: "actions", label: "Actions" },
           ]} data={jobs} renderCell={(value, col: string, row: any) => {
             if (col === "status") return <Badge variant={value === "completed" ? "success" : value === "failed" ? "error" : "neutral"}>{String(value)}</Badge>;
             if (col === "enabled") return <Button variant="ghost" size="sm" onClick={() => toggle(row.id, !row.enabled)}>{row.enabled ? "On" : "Off"}</Button>;
@@ -78,8 +85,8 @@ export default function AutomationCenter() {
       <Card><CardBody><CardHeader title="Recent executions" /><div className="table-wrapper">
         {runs.length === 0 ? (<EmptyState title="No runs yet" description="Execution history appears here once jobs run." />) : (
           <DataTable columns={[
-            { key: "job_id", label: "Job" }, { key: "status", label: "Status" }, { key: "started_at", label: "Started" }, { key: "error_message", label: "Error" },
-          ]} data={runs} renderCell={(value, col: string) => { if (col === "status") return <Badge variant={value === "completed" ? "success" : value === "failed" ? "error" : "neutral"}>{String(value)}</Badge>; if (col === "error_message") return String(value ?? "-"); return String(value); }} />
+            { key: "job_id", label: "Job" }, { key: "status", label: "Status" }, { key: "started_at", label: "Started" }, { key: "finished_at", label: "Finished" }, { key: "error_message", label: "Error" },
+          ]} data={runs} renderCell={(value, col: string) => { if (col === "status") return <Badge variant={value === "completed" ? "success" : value === "failed" ? "error" : "neutral"}>{String(value)}</Badge>; if (col === "error_message") return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; }} />
         )}
       </div></CardBody></Card>
     </>
