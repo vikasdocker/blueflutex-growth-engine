@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Home, Calculator, FileText, ClipboardList, BarChart3, Activity, Settings, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, Home, Calculator, FileText, ClipboardList, BarChart3, Activity, Settings, LogOut, Menu, X, Search } from "lucide-react";
 import { Button } from "./ui";
 import { getSession, logout, SessionUser } from "../lib/auth";
 
@@ -9,6 +9,7 @@ const NAV: NavItem[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
   { label: "Websites", href: "/websites", icon: Home },
   { label: "Keywords", href: "/keywords", icon: Calculator },
+  { label: "Competitors", href: "/competitors", icon: Search },
   { label: "Content", href: "/content", icon: FileText },
   { label: "Technical SEO", href: "/tech-seo", icon: ClipboardList },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },

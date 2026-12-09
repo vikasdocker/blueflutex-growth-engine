@@ -12,6 +12,7 @@ const TechnicalSEO = React.lazy(() => import("./pages/TechnicalSEO"));
 const Analytics = React.lazy(() => import("./pages/Analytics"));
 const AutomationCenter = React.lazy(() => import("./pages/AutomationCenter"));
 const Settings = React.lazy(() => import("./pages/Settings"));
+const Competitors = React.lazy(() => import("./pages/Competitors"));
 
 function RouteFallback() {
   return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#6e6e73" }}>Loading…</div>;
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/keywords" element={<ProtectedRoute><Layout><KeywordManagement /></Layout></ProtectedRoute>} />
             <Route path="/content" element={<ProtectedRoute><Layout><ContentManagement /></Layout></ProtectedRoute>} />
             <Route path="/tech-seo" element={<ProtectedRoute><Layout><TechnicalSEO /></Layout></ProtectedRoute>} />
+            <Route path="/competitors" element={<ProtectedRoute><Layout><Competitors /></Layout></ProtectedRoute>} />
             <Route path="/analytics" element={<ProtectedRoute><Layout><Analytics /></Layout></ProtectedRoute>} />
             <Route path="/automation" element={<ProtectedRoute><Layout><AutomationCenter /></Layout></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute>} />
