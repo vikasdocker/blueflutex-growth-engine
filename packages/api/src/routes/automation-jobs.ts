@@ -126,6 +126,14 @@ automationJobRoutes.get("/:id", uuidParam, async (c) => {
   if (!r) return c.json({ error:"not_found", message:"Automation job not found" }, 404);
   return c.json(r);
 });
+automationJobRoutes.post("/run-due", async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  const body = await c.req.json().catch(()=>({}));
+  const cron = String((body as any)?.cron || "0 */6 * * *");
+  const result = await runDueAutomationJobs(c.env, cron);
+  return c.json({ ok:true, ...result, note:"Manual due-run executed for matching enabled jobs only. Real execution, no fake runs." });
+});
+
 automationJobRoutes.post("/presets/site", async (c) => {
   const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
   let body:any; try{ body=await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
