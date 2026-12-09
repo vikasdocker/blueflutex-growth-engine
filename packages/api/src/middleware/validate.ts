@@ -15,7 +15,8 @@ export function validate(schema: ZodTypeAny, source: "body"|"query"|"param" = "b
 }
 export const uuidParam = createMiddleware<AppEnv>(async (c, next) => {
   const id = c.req.param("id") ?? "";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+  // Accept UUIDs and safe slug IDs (existing managed sites use ids like w_calcspace)
+  if (!/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9][A-Za-z0-9_-]{0,99})$/.test(id))
     return c.json({ error: "invalid_id", message: "Invalid ID format" }, 400);
   await next();
 });

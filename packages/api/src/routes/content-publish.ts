@@ -52,4 +52,27 @@ contentPublishRoutes.post("/github", async (c) => {
   }
 });
 
+
+contentPublishRoutes.post("/github/check", async (c) => {
+  const user = c.get("user");
+  if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error: "forbidden", message: "Admin role required" }, 403);
+  let body: any; try { body = await c.req.json(); } catch { return c.json({ error: "invalid_json" }, 400); }
+  const websiteId = String(body?.website_id || "").trim();
+  if (!websiteId) return c.json({ error: "validation_error", message: "website_id required" }, 400);
+  const { DB } = c.env;
+  const site = await DB.prepare("SELECT * FROM websites WHERE id=?").bind(websiteId).first<any>();
+  if (!site) return c.json({ error: "not_found", message: "Website not found" }, 404);
+  if (!site.repository_url) return c.json({ ok:false, ready:false, reason:"missing_repo", message:"Website has no repository_url configured." });
+  const repo = parseGithubRepo(site.repository_url);
+  if (!repo) return c.json({ ok:false, ready:false, reason:"invalid_repo", message:"Only github.com repository URLs are supported." });
+  const token = await getGithubToken(c.env as any, site.id);
+  if (!token) return c.json({ ok:false, ready:false, reason:"missing_github_token", message:"No GitHub token configured. Set GITHUB_TOKEN worker secret or save encrypted token in Settings." });
+  const branch = (site.default_branch && String(site.default_branch).trim()) || "main";
+  const api = "https://api.github.com/repos/" + encodeURIComponent(repo.owner) + "/" + encodeURIComponent(repo.repo);
+  const res = await fetch(api, { headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "BlueFluteX-Growth-Engine" } });
+  const data = await res.json<any>().catch(()=>({}));
+  if (!res.ok) return c.json({ ok:false, ready:false, reason:"github_api_error", status: res.status, message: String(data?.message || "GitHub API error").slice(0,300), repository: repo.owner + "/" + repo.repo, branch });
+  return c.json({ ok:true, ready:true, repository: repo.owner + "/" + repo.repo, branch, repo_private: !!data?.private, permissions: data?.permissions || null, note:"GitHub token can access repo. No content was published." });
+});
+
 export default contentPublishRoutes;

@@ -51,3 +51,23 @@
 2. Add scheduled Google sync automation job (Cloudflare cron/queue-safe, idempotent).
 3. Phase 5: import GSC query opportunities into keywords (evidence-based, no invented metrics).
 4. Then phases 6-12 incrementally with migrations/tests/docs.
+
+## Latest deployed slices (verified)
+- Phase 4: real crawler + audit run endpoint/UI; issues persisted/resolved in D1 (seo_audits + seo_issues). Verified on prod (Plainly/CalcSpace).
+- Phase 5: real GSC keyword discovery/import (no fake volumes), heuristic opportunity score, auto-clustering. Verified on CalcSpace.
+- Phase 6: competitor CRUD/crawl (real public pages) + keyword gap analysis (deterministic term match against crawled competitor title/meta/H1/URL). Verified on prod.
+- Phase 7: content ideas from real GSC keywords; template draft + Zynx AI draft generation (real SSE API, saved to D1). Verified on prod.
+- Phase 8 (partial): content quality check endpoint/UI (real rule-based checks). Verified on prod.
+- Publishing (partial): GitHub publish endpoint/UI exists (creates/updates markdown in configured repo via token). Real publish blocked until GitHub token + repo config provided for target site; endpoint returns explicit missing-token error (no fake publish). 
+- Phase 10/12 (partial): automation jobs support `google_sync`, `seo_audit`, `keyword_discover`, `competitor_crawl`; manual run endpoint + Cloudflare cron trigger deployed. Automation UI can create/run jobs.
+
+## Blockers / prerequisites
+- Publishing: needs GitHub token (secret or encrypted integration) and correct repo/branch for Plainly/Compressed (CalcSpace repo configured).
+- GSC service-account access not granted; OAuth flow works.
+- Bing/other AI providers not configured (Zynx configured).
+- No Playwright browser in environment; verification via API/curl/D1.
+
+## Next recommended slice
+1. Configure GitHub token for CalcSpace and run one real publish end-to-end (verify commit/file URL), then extend to other sites when repo access is configured.
+2. Add internal-link suggestions + content brief optimization using real crawled pages/keywords (no AI required first).
+3. Add retry/backoff metadata and job-type-specific schedules/guards; keep within Worker limits.

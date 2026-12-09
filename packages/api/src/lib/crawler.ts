@@ -42,14 +42,22 @@ async function crawlPage(url:string,timeoutMs:number):Promise<Page>{
 export async function crawlPublicPage(url:string){
   const timeoutMs=8000;
   const page = await crawlPage(url, timeoutMs);
-  const bodyText = "";
+  let wordCount = 0;
+  try {
+    const {r,text} = await fetchText(url, timeoutMs);
+    const ct = (r.headers.get('content-type')||'').toLowerCase();
+    if (ct.includes('text/html') && text) {
+      const body = strip(text).trim();
+      wordCount = body ? body.split(/\s+/).length : 0;
+    }
+  } catch {}
   return {
     url: page.finalUrl || url,
     status: page.status,
     title: page.title,
     metaDescription: page.description,
     h1: page.h1?.[0] || null,
-    wordCount: 0,
+    wordCount,
     error: page.err || null,
   };
 }

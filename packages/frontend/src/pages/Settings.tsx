@@ -107,6 +107,24 @@ export default function Settings() {
           </div>
         </CardBody></Card>
       )}
+      {user.role === "admin" && (
+      <Card><CardBody><CardHeader title="GitHub publishing (admin)" />
+        <p style={{fontSize:13,color:"var(--color-text-secondary)",marginBottom:12}}>Stores token encrypted server-side (never shown back). Used only for explicit “Publish to GitHub”. Prefer <code>wrangler secret put GITHUB_TOKEN</code> when possible.</p>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:"var(--space-3)",alignItems:"end",maxWidth:980}}>
+          <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>Website</label>
+            <select value={ghSite} onChange={e=>setGhSite(e.target.value)} style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8,background:"var(--color-surface)"}}>
+              <option value="">Select website</option>
+              {sites.map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}
+            </select></div>
+          <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>GitHub token (repo contents write)</label>
+            <input type="password" value={ghToken} onChange={e=>setGhToken(e.target.value)} placeholder="ghp_..." style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8}} /></div>
+          <div style={{display:"flex",gap:8}}>
+            <Button disabled={!ghSite || !ghToken} onClick={async ()=>{ setError(null); setUserMsg(null); try { await post('/api/integrations', { website_id: ghSite, provider:'github', status:'connected', token: ghToken }); setGhToken(''); setUserMsg('GitHub token saved (encrypted).'); await load(); } catch(e:any){ setError(e.message); } }}>Save token</Button>
+            <Button variant="secondary" disabled={!ghSite} onClick={async ()=>{ setError(null); setUserMsg(null); try { const r:any = await post('/api/content-publish/github/check', { website_id: ghSite }); setUserMsg(r.ready ? ('GitHub ready: ' + r.repository + ' (' + r.branch + ')') : ('Not ready: ' + (r.message||r.reason||'unknown'))); } catch(e:any){ setError(e.message); } }}>Check readiness</Button>
+          </div>
+        </div>
+      </CardBody></Card>
+      )}
       <Card><CardBody><CardHeader title="Security" />
         <ul style={{ listStyle: "disc", paddingLeft: "var(--space-5)", color: "var(--color-text-secondary)", fontSize: "14px" }}>
           <li>Session-based auth with HttpOnly, Secure cookies.</li>
