@@ -7,6 +7,7 @@ export default function TechnicalSEO() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [audits, setAudits] = useState<any[]>([]);
+  const [issues, setIssues] = useState<any[]>([]);
   const [sites, setSites] = useState<any[]>([]);
   const [websiteId, setWebsiteId] = useState("");
   const [running, setRunning] = useState(false);
@@ -14,7 +15,7 @@ export default function TechnicalSEO() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const [a,w] = await Promise.all([get<{ items: any[] }>("/api/seo-audits?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50")]); setAudits(a.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() { try { const [a,w,i] = await Promise.all([get<{ items: any[] }>("/api/seo-audits?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50"), get<{items:any[]}>("/api/seo-issues?pageSize=100")]); setAudits(a.items ?? []); setIssues(i.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
   async function runAudit() {
     if (!websiteId) return; setRunning(true); setError(null); setRunResult(null);
     try { const r = await post<any>("/api/seo-audits/run", { website_id: websiteId, max_pages: 10 }); setRunResult(r.summary); await load(); }
@@ -45,11 +46,19 @@ export default function TechnicalSEO() {
         <MetricCard label="Errors" value={counts.error} />
         <MetricCard label="Critical" value={counts.critical} />
       </div>
-      <Card><CardBody><CardHeader title="SEO audit findings" /><div className="table-wrapper">
+      <Card><CardBody><CardHeader title="Tracked SEO issues (persisted)" /><div className="table-wrapper">
+        {issues.length === 0 ? (<EmptyState title="No tracked issues" description="Run a technical SEO audit to store real crawl issues." />) : (
+          <DataTable columns={[
+            { key: "url", label: "URL" }, { key: "issue_type", label: "Issue" }, { key: "severity", label: "Severity" }, { key: "status", label: "Status" }, { key: "recommendation", label: "Recommendation" },
+          ]} data={issues} renderCell={(value, col: string) => { if (col === "severity") return <Badge variant={value === "critical" || value === "error" ? "error" : value === "warning" ? "warning" : "info"}>{String(value)}</Badge>; if (col === "status") return <Badge variant={value === "resolved" ? "success" : value === "open" ? "warning" : "neutral"}>{String(value)}</Badge>; return <span style={{fontSize:12,wordBreak:"break-word"}}>{String(value ?? "")}</span>; }} />
+        )}
+      </div></CardBody></Card>
+      <div style={{height:"var(--space-4)"}} />
+      <Card><CardBody><CardHeader title="SEO audit findings (latest crawl records)" /><div className="table-wrapper">
         {audits.length === 0 ? (<EmptyState title="No audit findings" description="Run a technical SEO audit to surface issues." />) : (
           <DataTable columns={[
             { key: "url", label: "URL" }, { key: "check_name", label: "Check" }, { key: "severity", label: "Severity" }, { key: "detail", label: "Detail" },
-          ]} data={audits} renderCell={(value, col: string, row?: any) => { if (col === "severity") return <Badge variant={value === "critical" || value === "error" ? "error" : value === "warning" ? "warning" : "info"}>{String(value)}</Badge>; if (col === "detail") return <span style={{fontSize:12}}>{detailText(value)}</span>; if (col==="url") return <span style={{fontSize:12,wordBreak:"break-all"}}>{String(value||"")}</span>; return String(value ?? ""); }} />
+          ]} data={audits} renderCell={(value, col: string) => { if (col === "severity") return <Badge variant={value === "critical" || value === "error" ? "error" : value === "warning" ? "warning" : "info"}>{String(value)}</Badge>; if (col === "detail") return <span style={{fontSize:12}}>{detailText(value)}</span>; if (col==="url") return <span style={{fontSize:12,wordBreak:"break-all"}}>{String(value||"")}</span>; return String(value ?? ""); }} />
         )}
       </div></CardBody></Card>
     </>
