@@ -17,6 +17,9 @@ export default function ContentManagement() {
   const [error, setError] = useState<string | null>(null);
   const [links, setLinks] = useState<any>(null);
   const [linkSite, setLinkSite] = useState("");
+  const [brief, setBrief] = useState<any>(null);
+  const [briefSite, setBriefSite] = useState("");
+  const [briefTerm, setBriefTerm] = useState("");
 
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
 
@@ -82,6 +85,11 @@ export default function ContentManagement() {
   async function suggestLinks() {
     if (!linkSite) return; setError(null); setMsg(null);
     try { const r:any = await post('/api/internal-links/suggest', { website_id: linkSite, max_pages: 6 }); setLinks(r); setMsg('Internal link suggestions ready.'); }
+    catch(e:any){ setError(e.message); }
+  }
+  async function generateBrief() {
+    if (!briefSite || !briefTerm.trim()) return; setError(null); setMsg(null);
+    try { const r:any = await post('/api/content-brief/generate', { website_id: briefSite, term: briefTerm.trim() }); setBrief(r); setMsg('Content brief generated (real data).'); }
     catch(e:any){ setError(e.message); }
   }
 
