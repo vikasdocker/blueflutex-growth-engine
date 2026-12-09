@@ -1,52 +1,53 @@
 # PROJECT_STATUS.md
 
-## Snapshot (inspected 2026-12-08)
-- **Production**: https://seo.blueflutex.in (Cloudflare Worker + Static Assets + D1) — `/health` returns `{"status":"ok","database":"ok"}`.
-- **Repo**: https://github.com/vikasdocker/blueflutex-growth-engine (`main`, latest pushed `60571b9`).
-- **Stack (preserved)**: TypeScript (strict), React+Vite frontend, Hono Worker API, Cloudflare D1 (SQLite), Wrangler, GitHub Actions.
+## Snapshot (updated 2026-12-09)
+- **Production**: https://seo.blueflutex.in (Cloudflare Worker + Static Assets + D1) — `/health` OK.
+- **Repo**: https://github.com/vikasdocker/blueflutex-growth-engine (`main`, latest `0772af6`).
+- **Stack (preserved)**: TypeScript (strict), React+Vite, Hono on Cloudflare Workers, D1 (SQLite), Wrangler, GitHub Actions.
 
-## Implemented (working / verified)
-- **Dashboard/UI**: light premium shell (single sidebar, header, content), routes `/ /websites /keywords /content /tech-seo /analytics /automation /settings` + `/overview` redirect; active nav via React Router `NavLink`; mobile drawer nav; loading/error/empty states on pages; lazy-loaded page chunks.
-- **SPA routing**: Worker SPA fallback serves app for non-API routes (direct refresh on `/keywords` etc. returns 200 HTML).
-- **Auth**: session-cookie auth (`/auth/register|login|logout|me`), scrypt-less SHA256(salt+pw) hash stored, session token hashed in DB, HttpOnly/SameSite cookie, role guard (`admin/editor/viewer`), first-user-admin rule; username-login support (`blueflutex` maps to `blueflutex@blueflutex.in`).
-- **Admin seeded (prod D1)**: `blueflutex@blueflutex.in` (admin) and existing `support@blueflutex.in` (admin). (Password was set per user request; rotate after handoff.)
-- **DB (D1, migration v1)**: `users,sessions,websites,integrations,keyword_clusters,keywords,content_ideas,content_documents,content_versions,seo_audits,seo_issues,analytics_snapshots,automation_jobs,automation_runs,activity_logs` (FKs/indexes/uniques/checks/timestamps). Remote migration applied.
-- **API CRUD (validated, paginated)**: websites, integrations, keywords, clusters, content-ideas, content-documents, content-versions, seo-audits, seo-issues, analytics snapshots, automation-jobs, automation-runs, activity logs; `/health`.
-- **Security baseline**: Zod validation, env-driven CORS, origin/CSRF guard for cookie-auth mutating requests, in-isolate rate limit (needs CF WAF/rate-limit for prod hardening), secure headers, no secrets committed.
-- **CI/CD**: GitHub Actions workflow (typecheck+test+build; deploy on main with Cloudflare secrets). Wrangler config for D1+assets+custom domain.
+## Completed / working
+- **Phase 1-2 foundation**: monorepo, D1 schema/migration v1 (users/sessions/websites/integrations/keyword_clusters/keywords/content_ideas/content_documents/content_versions/seo_audits/seo_issues/analytics_snapshots/automation_jobs/automation_runs/activity_logs), CI, Cloudflare deploy.
+- **Dashboard (Phase 3 fixes applied)**: single layout shell (no duplicate sidebar), React Router `NavLink` active state matches URL, SPA fallback for direct refresh/deep links, mobile drawer nav, loading/empty/error states, lazy-loaded routes. Routes: `/`, `/websites`, `/keywords`, `/content`, `/tech-seo`, `/analytics`, `/automation`, `/settings` (`/overview` redirect).
+- **Auth/security baseline**: session cookie auth (HttpOnly/SameSite), hashed session tokens, salted password hashes, admin/editor/viewer roles, admin-only user management in Settings, origin/CSRF guard for cookie mutations, in-isolate rate limit, Zod validation, secure headers, secrets in Cloudflare secrets (not committed).
+- **Managed websites (configured in prod D1)**: Plainly (`https://plainly.blueflutex.in`), CalcSpace (`https://calcspace.blueflutex.in`, repo linked), Compressed (`https://compressed-4jp.pages.dev`) — independent records/sitemaps.
+- **Google integration (real, OAuth)**: admin Google OAuth connect flow; encrypted refresh token stored server-side; GSC + GA4 sync endpoint (`POST /api/sync/google`) pulls real data into `analytics_snapshots`; integration status/last_sync_at/last_error/matched site URL recorded. 
+- **Live sync status (verified 2026-12-09)**: GSC connected+synced for all 3 sites (CalcSpace 13 rows, Compressed 10 rows, Plainly 0 rows returned by API; no fake data). GA4 connected+synced for all 3 sites (API enabled; 0 rows returned for selected window). Manual “Run Google sync now” in Settings/Analytics.
 
-## Partially implemented / scaffolding
-- **Integrations**: integration records/status only (GSC/GA4/Bing/GitHub) — no real OAuth/sync.
-- **Analytics/SEO/Keywords/Content/Automation**: data models + CRUD/UI surfaces; no real crawl, no real keyword research, no AI generation, no publisher, no real job runner/scheduler execution beyond records.
-- **Settings**: displays integration status; no credential/OAuth flows.
+## Partially implemented
+- **Analytics (Phase 10 partial)**: GSC/GA4 real pull+storage+status done; no Bing integration; no query/page/country/device breakdown UI; no trends/charts; no scheduled auto-sync job yet.
+- **SEO/Keywords/Content/Automation**: CRUD + UI surfaces exist; no real crawler, keyword research, AI generation, publishing, or job execution engine.
+- **Integrations**: GSC/GA4 OAuth working; GitHub/Bing not connected. Plainly/Compressed repo URLs not configured; CalcSpace repo configured.
 
-## Missing (Phases 4-12 / master scope)
-- Real multi-website crawler + technical SEO engine (robots/sitemap crawl, extraction, issue detection, scoring, history) — not built.
-- Real keyword research engine (GSC/Bing/Trends/autocomplete evidence, clustering/cannibalization) — not built.
-- Competitor/content-gap analysis — not built.
-- AI agent pipeline (strategist/analyst/writer/editor/fact-check/quality/manager) + provider config + local-model support — not built.
-- On-page optimization engine + before/after/rollback — not built.
-- GitHub publishing workflow (PR/branch/build/verify) — not built.
-- Real GSC/GA4/Bing API ingestion & reporting — not built.
-- Organic distribution (platform drafts/APIs/UTM tracking) — not built.
-- Autonomous growth scheduler/orchestrator with idempotent jobs/queues/timeouts — not built.
-- DB extensions for competitors/opportunities/reports/agent runs/publishing records/permissions granularity + new migrations.
-- Full test suite (integration/e2e/Playwright), lint hardening beyond echo, accessibility/security audits.
+## Missing / pending (by master prompt)
+- **Phase 3 residual verification**: automated Playwright browser tests (desktop/tablet/mobile) not added; manual/DOM smoke checks done.
+- **Phase 4**: real multi-site crawler + technical SEO engine (robots/sitemap crawl, extraction, issue detection, scoring, history) — NOT BUILT.
+- **Phase 5**: evidence-based keyword research (GSC/Bing/Trends/autocomplete, clustering/cannibalization) — NOT BUILT.
+- **Phase 6**: competitor/content-gap analysis — NOT BUILT.
+- **Phase 7**: AI agent content pipeline (configurable/local provider; no fake output) — NOT BUILT.
+- **Phase 8**: on-page optimization + before/after/rollback — NOT BUILT.
+- **Phase 9**: GitHub PR publishing workflow (safe, approval default) — NOT BUILT.
+- **Phase 10 remaining**: Bing, richer GSC/GA4 dimensions, trends/reports, scheduled sync.
+- **Phase 11**: compliant distribution drafts/calendar/UTM — NOT BUILT.
+- **Phase 12**: autonomous scheduled growth engine (idempotent jobs/queues/timeouts/scoring) — NOT BUILT.
+- **DB/reliability**: migrations for new entities (crawl runs/pages/issues details, keyword evidence, competitors, reports, agent runs, publishing records) needed as features land.
+- **Tests/quality**: limited tests (7 API + 1 frontend); no Playwright/e2e/integration suite; lint is placeholder.
 
-## Current bugs / risks
-- **Reported UI issues (duplicate sidebar / blank content / nav mismatch)**: code shows fixes present (single Layout in App, NavLink active state, SPA fallback). Cannot visually confirm with browser in this env; needs live browser verification.
-- Login was previously broken by `/api` prefixing `/auth/*` (fixed in deployed build); confirm on prod.
-- Rate limiting is in-isolate only (not durable) — add Cloudflare WAF/Rate Limiting.
-- No automated D1 migration step in CI; schema changes require manual `wrangler d1 migrations apply --remote`.
-- Password provided in chat should be rotated; secrets never committed.
+## Known risks / tech debt
+- Rate limit is in-isolate only (use Cloudflare WAF/rate limiting for production hardening).
+- No automatic D1 migration in CI (manual `wrangler d1 migrations apply --remote`).
+- OAuth token stored encrypted in integration config rows (works, but dedicated secrets/table would be cleaner).
+- Admin password was shared in chat earlier; rotation recommended.
+- Cloudflare Free plan limits (Worker CPU/subrequests/D1) constrain crawler/sync; jobs must be bounded/chunked.
 
-## Integration / deployment status
-- Cloudflare: deployed, custom domain active, D1 bound, SESSION_SECRET set. CI deploy configured (needs green Actions confirmation).
-- GitHub: repo pushed. Branch protection not configured.
-- GSC/GA4/Bing/GitHub OAuth/AI providers: **not connected** (no credentials configured).
+## Integration status
+- **GSC**: connected (OAuth, vikasshu7@gmail.com), real sync working.
+- **GA4**: connected, Data API enabled, real sync working (0 rows currently returned by API).
+- **Bing**: not connected.
+- **GitHub publishing**: not connected.
+- **AI provider**: not configured (by design; no fake output).
 
-## Next (by priority)
-1. Verify/fix Phase 3 dashboard rendering on prod (browser/Playwright) incl. direct-refresh + nav active state.
-2. Phase 4 crawler/technical SEO engine (real, rate-limited, stored audits).
-3. Phase 5 keyword research (evidence-based only) + Phase 6 competitor gap.
-4. Phases 7-12 incrementally with migrations/tests/docs per phase; no fake data, no unverified prod actions.
+## Next actions (priority)
+1. Phase 4 slice: real bounded crawler (robots+sitemap+page fetch/extract) storing issues/audits per website; UI trigger + results.
+2. Add scheduled Google sync automation job (Cloudflare cron/queue-safe, idempotent).
+3. Phase 5: import GSC query opportunities into keywords (evidence-based, no invented metrics).
+4. Then phases 6-12 incrementally with migrations/tests/docs.

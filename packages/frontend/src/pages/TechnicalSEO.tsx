@@ -2,24 +2,41 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
 import { Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable, Badge, MetricCard } from "../components/ui";
-import { get } from "../lib/api";
+import { get, post } from "../lib/api";
 export default function TechnicalSEO() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [audits, setAudits] = useState<any[]>([]);
+  const [sites, setSites] = useState<any[]>([]);
+  const [websiteId, setWebsiteId] = useState("");
+  const [running, setRunning] = useState(false);
+  const [runResult, setRunResult] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const data = await get<{ items: any[] }>("/api/seo-audits?pageSize=100"); setAudits(data.items ?? []); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() { try { const [a,w] = await Promise.all([get<{ items: any[] }>("/api/seo-audits?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50")]); setAudits(a.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function runAudit() {
+    if (!websiteId) return; setRunning(true); setError(null); setRunResult(null);
+    try { const r = await post<any>("/api/seo-audits/run", { website_id: websiteId, max_pages: 10 }); setRunResult(r.summary); await load(); }
+    catch (e:any) { setError(e.message); } finally { setRunning(false); }
+  }
+  function detailText(v:any){ if(!v) return ""; try{ const o=typeof v==="string"?JSON.parse(v):v; return o.title ? o.title + (o.description?": "+o.description:"") : JSON.stringify(o); } catch { return String(v); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   const counts: Record<string, number> = { info: 0, warning: 0, error: 0, critical: 0 };
   audits.forEach((a: any) => { if (a.severity in counts) counts[a.severity] += 1; });
   return (<>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)" }}>
-        <div><h1>Technical SEO</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Sitemap, robots.txt, canonical, metadata, broken links, structured data.</p></div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)", gap:"var(--space-3)", flexWrap:"wrap" }}>
+        <div><h1>Technical SEO</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Real crawl checks: sitemap, robots, titles/meta, headings, canonicals, broken links, noindex, image alt.</p></div>
+        <div style={{display:"flex",gap:"var(--space-2)",alignItems:"center"}}>
+          <select value={websiteId} onChange={e=>setWebsiteId(e.target.value)} style={{padding:"8px 10px",border:"1px solid var(--color-border)",borderRadius:8,background:"var(--color-surface)"}}>
+            {sites.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <Button onClick={runAudit} disabled={running || !websiteId}>{running?"Running audit...":"Run audit"}</Button>
+        </div>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
+      {runResult && <Alert variant="success">Audit complete: score {runResult.score}/100, {runResult.pagesCrawled} pages crawled, {runResult.issueCount} issues ({runResult.critical} critical, {runResult.errors} errors, {runResult.warnings} warnings). Heuristic score, not a Google ranking score.</Alert>}
       <div className="metrics-grid">
         <MetricCard label="Info" value={counts.info} />
         <MetricCard label="Warnings" value={counts.warning} />
@@ -29,8 +46,8 @@ export default function TechnicalSEO() {
       <Card><CardBody><CardHeader title="SEO audit findings" /><div className="table-wrapper">
         {audits.length === 0 ? (<EmptyState title="No audit findings" description="Run a technical SEO audit to surface issues." />) : (
           <DataTable columns={[
-            { key: "url", label: "URL" }, { key: "check", label: "Check" }, { key: "severity", label: "Severity" }, { key: "detail", label: "Detail" },
-          ]} data={audits} renderCell={(value, col: string) => { if (col === "severity") return <Badge variant={value === "critical" || value === "error" ? "error" : value === "warning" ? "warning" : "info"}>{String(value)}</Badge>; return String(value); }} />
+            { key: "url", label: "URL" }, { key: "check_name", label: "Check" }, { key: "severity", label: "Severity" }, { key: "detail", label: "Detail" },
+          ]} data={audits} renderCell={(value, col: string, row?: any) => { if (col === "severity") return <Badge variant={value === "critical" || value === "error" ? "error" : value === "warning" ? "warning" : "info"}>{String(value)}</Badge>; if (col === "detail") return <span style={{fontSize:12}}>{detailText(value)}</span>; if (col==="url") return <span style={{fontSize:12,wordBreak:"break-all"}}>{String(value||"")}</span>; return String(value ?? ""); }} />
         )}
       </div></CardBody></Card>
     </>
