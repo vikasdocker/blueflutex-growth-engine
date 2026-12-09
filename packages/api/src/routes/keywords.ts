@@ -34,14 +34,26 @@ keywordRoutes.post("/discover", async (c) => {
   const data = await googleApiFetch(c.env, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, { method:'POST', body: JSON.stringify({ startDate:start, endDate:end, dimensions:['query'], rowLimit:p.data.limit }) });
   const rows = (data?.rows||[]) as Array<{keys:string[]; clicks?:number; impressions?:number; ctr?:number; position?:number}>;
   let inserted=0, updated=0;
+  const score = (impr:number, ctr:number, pos:number) => {
+    // Heuristic (transparent): reward impressions + weaker position + low CTR opportunity. No fake external volumes.
+    const impScore = Math.min(40, Math.log10(impr + 1) * 20);
+    const posScore = Math.min(35, Math.max(0, (pos - 1) * 2.2)); // worse rank => more room
+    const ctrGap = Math.min(25, Math.max(0, (0.15 - ctr) * 120)); // low CTR vs rough expectation
+    return Math.round(Math.max(0, Math.min(100, impScore + posScore + ctrGap)));
+  };
   for (const r of rows) {
     const term = (r.keys?.[0]||'').trim(); if(!term) continue;
+    const impressions = Math.round(r.impressions || 0);
+    const clicks = Math.round(r.clicks || 0);
+    const ctr = Number(r.ctr || 0);
+    const position = Number(r.position || 0);
+    const opportunity = score(impressions, ctr, position);
     const existing = await DB.prepare("SELECT id FROM keywords WHERE website_id=? AND lower(term)=lower(?) LIMIT 1").bind(site.id, term).first<any>();
-    if (existing) { await DB.prepare("UPDATE keywords SET source='gsc', updated_at=datetime('now') WHERE id=?").bind(existing.id).run(); updated++; }
-    else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
+    if (existing) { await DB.prepare("UPDATE keywords SET source='gsc', impressions=?, clicks=?, ctr=?, position=?, opportunity_score=?, updated_at=datetime('now') WHERE id=?").bind(impressions, clicks, ctr, position, opportunity, existing.id).run(); updated++; }
+    else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,impressions,clicks,ctr,position,opportunity_score,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', impressions, clicks, ctr, position, opportunity, new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
   }
   await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(), user.id, 'keywords.discover_gsc', 'website:'+site.id, JSON.stringify({siteUrl, rows:rows.length, inserted, updated, start, end})).run();
-  return c.json({ ok:true, site:site.name, siteUrl, start, end, rows:rows.length, inserted, updated, note:'Keywords imported from real GSC query data. Search volume/difficulty not fabricated.' });
+  return c.json({ ok:true, site:site.name, siteUrl, start, end, rows:rows.length, inserted, updated, note:'Keywords imported from real GSC query data with real metrics. Opportunity score is a transparent heuristic; volume/difficulty not fabricated.' });
 });
 keywordRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));

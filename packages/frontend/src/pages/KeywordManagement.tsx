@@ -36,8 +36,8 @@ export default function KeywordManagement() {
       <Card><CardBody><CardHeader title="Keywords" /><div className="table-wrapper">
         {keywords.length === 0 ? (<EmptyState title="No keywords" description="Add keyword research records to begin clustering opportunities." />) : (
           <DataTable columns={[
-            { key: "term", label: "Term" }, { key: "intent", label: "Intent" }, { key: "status", label: "Status" }, { key: "source", label: "Source" }, { key:"search_volume", label:"Volume" }, { key:"difficulty", label:"Difficulty" },
-          ]} data={keywords} renderCell={(value, col: string) => { if (col === "status") return <Badge variant={value === "published" ? "success" : value === "rejected" ? "error" : "neutral"}>{String(value)}</Badge>; return String(value); }} />
+            { key: "term", label: "Term" }, { key: "intent", label: "Intent" }, { key: "status", label: "Status" }, { key: "source", label: "Source" }, { key:"impressions", label:"Impr." }, { key:"clicks", label:"Clicks" }, { key:"position", label:"Pos." }, { key:"opportunity_score", label:"Opportunity" },
+          ]} data={keywords} renderCell={(value, col: string) => { if (col === "status") return <Badge variant={value === "published" ? "success" : value === "rejected" ? "error" : "neutral"}>{String(value)}</Badge>; if (col==="position" && value!=null) return Number(value).toFixed(1); if (col==="opportunity_score" && value!=null) return <Badge variant={Number(value)>=50?"warning":"neutral"}>{String(value)}</Badge>; return value==null?"":String(value); }} />
         )}
       </div></CardBody></Card>
     </>
