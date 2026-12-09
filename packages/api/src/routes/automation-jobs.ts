@@ -152,6 +152,30 @@ automationJobRoutes.post("/presets/site", async (c) => {
   return c.json({ ok:true, website:{id:site.id,name:site.name}, created, skipped, note:"Safe presets created (real job types only). competitor_crawl disabled by default to control crawl load." }, 201);
 });
 
+automationJobRoutes.post("/presets/all", async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  const { DB } = c.env;
+  const { results } = await DB.prepare("SELECT id,name FROM websites ORDER BY created_at DESC LIMIT 50").all<any>();
+  const sites = results || [];
+  const presets = [
+    { type: "google_sync", cron: "0 */6 * * *", enabled: true },
+    { type: "seo_audit", cron: "0 */6 * * *", enabled: true },
+    { type: "keyword_discover", cron: "0 */6 * * *", enabled: true },
+    { type: "competitor_crawl", cron: "0 */6 * * *", enabled: false },
+  ];
+  const now = new Date().toISOString(); let created=0; let skipped=0;
+  for (const site of sites) {
+    for (const p of presets) {
+      const ex = await DB.prepare("SELECT id FROM automation_jobs WHERE website_id=? AND type=? LIMIT 1").bind(site.id, p.type).first<any>();
+      if (ex) { skipped++; continue; }
+      await DB.prepare("INSERT INTO automation_jobs (id,website_id,type,cron,enabled,status,last_run_at,created_at,updated_at) VALUES (?,?,?,?,?,?,NULL,?,?)")
+        .bind(crypto.randomUUID(), site.id, p.type, p.cron, p.enabled ? 1 : 0, "idle", now, now).run();
+      created++;
+    }
+  }
+  return c.json({ ok:true, sites: sites.length, created, skipped, note:"Safe presets created for all sites (real job types only)." }, 201);
+});
+
 automationJobRoutes.post("/", async (c) => {
   let body: any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
   const p = Upsert.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
