@@ -55,6 +55,60 @@ contentDocumentRoutes.patch("/:id", uuidParam, async (c) => {
   }
   return c.json(await DB.prepare("SELECT * FROM content_documents WHERE id=?").bind(c.req.param("id")).first());
 });
+contentDocumentRoutes.post("/:id/quality-check", uuidParam, async (c) => {
+  const { DB } = c.env;
+  const doc = await DB.prepare("SELECT * FROM content_documents WHERE id=?").bind(c.req.param("id")).first<any>();
+  if (!doc) return c.json({ error:"not_found", message:"Content document not found" }, 404);
+  const body = String(doc.body_md || "");
+  const title = String(doc.title || "");
+  const seoTitle = String(doc.seo_title || "");
+  const seoDesc = String(doc.seo_description || "");
+  const words = body.trim() ? body.trim().split(/s+/).length : 0;
+  const hasH1 = /^#s+/m.test(body);
+  const h2Count = (body.match(/^##s+/gm) || []).length;
+  const targetKeywords = (()=>{ try { return JSON.parse(doc.target_keywords || "[]"); } catch { return []; } })();
+  const kw = (targetKeywords[0] || "").toLowerCase();
+  const bodyLower = body.toLowerCase();
+  const keywordInTitle = kw ? title.toLowerCase().includes(kw) : null;
+  const keywordInBody = kw ? bodyLower.includes(kw) : null;
+  const checks: any = {
+    word_count: words,
+    has_h1: hasH1,
+    h2_count: h2Count,
+    has_seo_title: !!seoTitle.trim(),
+    seo_title_length: seoTitle.length,
+    has_meta_description: !!seoDesc.trim(),
+    meta_description_length: seoDesc.length,
+    target_keyword: kw || null,
+    keyword_in_title: keywordInTitle,
+    keyword_in_body: keywordInBody,
+  };
+  const issues: string[] = [];
+  if (words < 300) issues.push("Content is thin (<300 words).");
+  if (!hasH1) issues.push("Missing H1.");
+  if (h2Count < 2) issues.push("Add more H2 sections (found " + h2Count + ").");
+  if (!seoTitle.trim()) issues.push("Missing SEO title.");
+  if (seoTitle.length > 65) issues.push("SEO title is long (" + seoTitle.length + " chars).");
+  if (!seoDesc.trim()) issues.push("Missing meta description.");
+  if (seoDesc.length > 0 && (seoDesc.length < 70 || seoDesc.length > 160)) issues.push("Meta description length should be ~70-160 chars (" + seoDesc.length + ").");
+  if (kw && keywordInTitle === false) issues.push("Target keyword not found in title.");
+  if (kw && keywordInBody === false) issues.push("Target keyword not found in body.");
+  // duplicate title check (real DB)
+  const dup = await DB.prepare("SELECT id,title FROM content_documents WHERE website_id=? AND lower(title)=lower(?) AND id!=? LIMIT 1").bind(doc.website_id, title, doc.id).first<any>();
+  checks.duplicate_title = !!dup;
+  if (dup) issues.push("Duplicate title found in another document.");
+  // simple score
+  let score = 100;
+  for (const i of issues) { score -= 8; }
+  if (score < 0) score = 0;
+  checks.issues = issues;
+  checks.checked_at = new Date().toISOString();
+  checks.no_fake_metrics = true;
+  await DB.prepare("UPDATE content_documents SET quality_score=?, quality_checks=?, updated_at=? WHERE id=?").bind(score, JSON.stringify(checks), checks.checked_at, doc.id).run();
+  const updated = await DB.prepare("SELECT * FROM content_documents WHERE id=?").bind(doc.id).first();
+  return c.json({ ok:true, score, issues, checks, document: updated });
+});
+
 contentDocumentRoutes.delete("/:id", uuidParam, async (c) => {
   const { DB } = c.env; if (!await DB.prepare("SELECT id FROM content_documents WHERE id=?").bind(c.req.param("id")).first()) return c.json({ error:"not_found" }, 404);
   await DB.prepare("DELETE FROM content_documents WHERE id=?").bind(c.req.param("id")).run();

@@ -61,6 +61,14 @@ export default function ContentManagement() {
       await load();
     } catch (e: any) { setError(e.message); } finally { setRunning(false); }
   }
+  async function qualityCheck(doc: any) {
+    setError(null); setMsg(null);
+    try {
+      const r: any = await post("/api/content-documents/" + doc.id + "/quality-check", {});
+      setMsg("Quality check: " + r.score + "/100" + (r.issues?.length ? " (" + r.issues.length + " issues)" : " (no issues)"));
+      await load();
+    } catch (e: any) { setError(e.message); }
+  }
 
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
@@ -93,8 +101,13 @@ export default function ContentManagement() {
       <Card><CardBody><CardHeader title="Content documents" /><div className="table-wrapper">
         {docs.length === 0 ? (<EmptyState title="No content" description="Create a draft from an idea." />) : (
           <DataTable columns={[
-            { key: "title", label: "Title" }, { key: "status", label: "Status" }, { key: "slug", label: "Slug" }, { key: "created_at", label: "Created" },
-          ]} data={docs} renderCell={(value: any, col: string) => { if (col === "status") return <Badge variant={value === "published" ? "success" : value === "draft" ? "neutral" : "info"}>{String(value)}</Badge>; return String(value ?? ""); }} />
+            { key: "title", label: "Title" }, { key: "status", label: "Status" }, { key: "quality_score", label: "Quality" }, { key: "slug", label: "Slug" }, { key: "actions", label: "Action" },
+          ]} data={docs} renderCell={(value: any, col: string, row: any) => {
+            if (col === "status") return <Badge variant={value === "published" ? "success" : value === "draft" ? "neutral" : "info"}>{String(value)}</Badge>;
+            if (col === "quality_score") return value == null ? <span style={{color:"var(--color-text-tertiary)"}}>Not checked</span> : <Badge variant={Number(value)>=80?"success":Number(value)>=50?"warning":"error"}>{String(value)}/100</Badge>;
+            if (col === "actions") return <Button variant="ghost" size="sm" onClick={() => qualityCheck(row)}>Quality check</Button>;
+            return <span style={{fontSize:12}}>{String(value ?? "")}</span>;
+          }} />
         )}
       </div></CardBody></Card>
     </>
