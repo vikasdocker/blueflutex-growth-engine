@@ -4,7 +4,7 @@ import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
 export const clusterRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().uuid(), name: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]) });
+const Upsert = z.object({ website_id: z.string().min(1).max(100), name: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]) });
 
 const AutoBody = z.object({ website_id: z.string().min(1).max(100) });
 function normTerm(t:string){ return t.toLowerCase().replace(/[^a-z0-9s]/g,' ').replace(/s+/g,' ').trim(); }

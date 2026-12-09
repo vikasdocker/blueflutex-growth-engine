@@ -6,7 +6,7 @@ import { requireRole } from "../middleware/auth";
 import { googleApiFetch } from "../lib/google";
 export const keywordRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().uuid(), cluster_id: z.string().uuid().optional().nullable(), term: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]), search_volume: z.number().int().nonnegative().optional().nullable(), difficulty: z.number().int().min(0).max(100).optional().nullable(), source: z.string().min(1).max(100), status: z.enum(["new","validated","in_progress","published","rejected"]).optional() });
+const Upsert = z.object({ website_id: z.string().min(1).max(100), cluster_id: z.string().min(1).max(100).optional().nullable(), term: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]), search_volume: z.number().int().nonnegative().optional().nullable(), difficulty: z.number().int().min(0).max(100).optional().nullable(), source: z.string().min(1).max(100), status: z.enum(["new","validated","in_progress","published","rejected"]).optional() });
 
 const DiscoverBody = z.object({ website_id: z.string().min(1).max(100), days: z.coerce.number().int().min(7).max(90).default(28), limit: z.coerce.number().int().min(1).max(100).default(50) });
 keywordRoutes.post("/discover", async (c) => {
