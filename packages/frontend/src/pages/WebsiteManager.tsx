@@ -17,6 +17,7 @@ export default function WebsiteManager() {
   async function handleSubmit(e: React.FormEvent) { e.preventDefault(); try { await post("/api/websites", form); setMsg("Website added"); setOpen(false); setForm({ name: "", domain: "", repository_url: "", sitemap_url: "", search_console_property: "" }); load(); } catch (e: any) { setError(e.message); } }
   async function toggleStatus(w: any) { try { await patch(`/api/websites/${w.id}`, { status: w.status === "active" ? "disabled" : "active" }); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Remove this website?")) return; try { await del(`/api/websites/${id}`); setMsg("Website removed"); load(); } catch (e: any) { setError(e.message); } }
+  async function runAudit(id: string) { setError(null); setMsg(null); try { const r:any = await post('/api/seo-audits/run', { website_id: id, max_pages: 10 }); setMsg(`Audit complete: score ${r.summary?.score ?? 0}/100, ${r.summary?.issueCount ?? 0} issues (real crawl).`); } catch (e:any) { setError(e.message); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
