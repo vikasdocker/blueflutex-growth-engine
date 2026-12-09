@@ -28,6 +28,11 @@ export default function AutomationCenter() {
     try { const r:any = await post('/api/automation-jobs/presets/site', { website_id: form.website_id }); setMsg('Presets created: ' + (r.created||[]).join(', ') + (r.skipped?.length ? ' (skipped existing: ' + r.skipped.join(', ') + ')' : '')); await load(); }
     catch(e:any){ setError(e.message); }
   }
+  async function createPresetsAll() {
+    setError(null); setMsg(null);
+    try { const r:any = await post('/api/automation-jobs/presets/all', {}); setMsg('Presets for all sites: created ' + r.created + ', skipped ' + r.skipped + '.'); await load(); }
+    catch(e:any){ setError(e.message); }
+  }
   async function toggle(id: string, enabled: boolean) { try { await patch(`/api/automation-jobs/${id}`, { enabled }); load(); } catch (e: any) { setError(e.message); } }
   async function runNow(id: string) { try { const r:any = await post(`/api/automation-jobs/${id}/run`, {}); setError(null); alert('Job completed: ' + (r.type||'job')); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Delete this job?")) return; try { await del(`/api/automation-jobs/${id}`); load(); } catch (e: any) { setError(e.message); } }
@@ -56,7 +61,7 @@ export default function AutomationCenter() {
           <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>Cron</label>
             <input value={form.cron} onChange={e=>setForm({...form,cron:e.target.value})} style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8}} /></div>
           <label style={{display:"flex",gap:8,alignItems:"center",fontSize:13,paddingBottom:10}}><input type="checkbox" checked={form.enabled} onChange={e=>setForm({...form,enabled:e.target.checked})}/>Enabled</label>
-          <Button type="submit">Create job</Button><Button type="button" variant="secondary" onClick={createPresets}>Create safe presets</Button>
+          <Button type="submit">Create job</Button><Button type="button" variant="secondary" onClick={createPresets}>Create safe presets</Button><Button type="button" variant="secondary" onClick={createPresetsAll}>Presets for all sites</Button>
         </form>
         <div className="table-wrapper">
         {jobs.length === 0 ? (<EmptyState title="No automation jobs" description="Create scheduled jobs to run SEO tasks automatically." />) : (
