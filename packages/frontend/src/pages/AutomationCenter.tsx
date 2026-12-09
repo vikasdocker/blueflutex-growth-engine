@@ -8,10 +8,20 @@ export default function AutomationCenter() {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState<any[]>([]);
   const [runs, setRuns] = useState<any[]>([]);
+  const [sites, setSites] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [form, setForm] = useState({ website_id: "", type: "seo_audit", cron: "0 */6 * * *", enabled: true });
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const [j, r] = await Promise.all([get<{ items: any[] }>("/api/automation-jobs?pageSize=100"), get<{ items: any[] }>("/api/automation-runs?pageSize=50")]); setJobs(j.items ?? []); setRuns(r.items ?? []); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() { try { const [j, r, w] = await Promise.all([get<{ items: any[] }>("/api/automation-jobs?pageSize=100"), get<{ items: any[] }>("/api/automation-runs?pageSize=50"), get<{items:any[]}>("/api/websites?pageSize=100")]); setJobs(j.items ?? []); setRuns(r.items ?? []); setSites(w.items ?? []); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function createJob(e: React.FormEvent) {
+    e.preventDefault(); setError(null); setMsg(null);
+    try {
+      await post('/api/automation-jobs', { website_id: form.website_id || null, type: form.type, cron: form.cron, enabled: form.enabled });
+      setMsg('Job created.'); await load();
+    } catch (e:any) { setError(e.message); }
+  }
   async function toggle(id: string, enabled: boolean) { try { await patch(`/api/automation-jobs/${id}`, { enabled }); load(); } catch (e: any) { setError(e.message); } }
   async function runNow(id: string) { try { const r:any = await post(`/api/automation-jobs/${id}/run`, {}); setError(null); alert('Job completed: ' + (r.type||'job')); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Delete this job?")) return; try { await del(`/api/automation-jobs/${id}`); load(); } catch (e: any) { setError(e.message); } }
@@ -19,10 +29,30 @@ export default function AutomationCenter() {
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)" }}>
-        <div><h1>Automation Center</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Scheduled jobs, execution history, retry management.</p></div>
+        <div><h1>Automation Center</h1><p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Scheduled jobs, execution history, retry management. Supported real job types: <code>google_sync</code>, <code>seo_audit</code>, <code>keyword_discover</code>, <code>competitor_crawl</code>.</p></div>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
-      <Card><CardBody><CardHeader title="Scheduled jobs" /><div className="table-wrapper">
+      {msg && <Alert variant="success">{msg}</Alert>}
+      <Card><CardBody><CardHeader title="Create job (admin)" />
+        <form onSubmit={createJob} style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr auto auto",gap:"var(--space-3)",alignItems:"end",marginBottom:"var(--space-4)"}}>
+          <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>Website (required for site jobs)</label>
+            <select value={form.website_id} onChange={e=>setForm({...form,website_id:e.target.value})} style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8,background:"var(--color-surface)"}}>
+              <option value="">All / none</option>
+              {sites.map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}
+            </select></div>
+          <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>Type</label>
+            <select value={form.type} onChange={e=>setForm({...form,type:e.target.value})} style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8,background:"var(--color-surface)"}}>
+              <option value="google_sync">google_sync</option>
+              <option value="seo_audit">seo_audit</option>
+              <option value="keyword_discover">keyword_discover</option>
+              <option value="competitor_crawl">competitor_crawl</option>
+            </select></div>
+          <div><label style={{display:"block",fontSize:12,marginBottom:4,color:"var(--color-text-secondary)"}}>Cron</label>
+            <input value={form.cron} onChange={e=>setForm({...form,cron:e.target.value})} style={{width:"100%",padding:"10px 12px",border:"1px solid var(--color-border)",borderRadius:8}} /></div>
+          <label style={{display:"flex",gap:8,alignItems:"center",fontSize:13,paddingBottom:10}}><input type="checkbox" checked={form.enabled} onChange={e=>setForm({...form,enabled:e.target.checked})}/>Enabled</label>
+          <Button type="submit">Create job</Button>
+        </form>
+        <div className="table-wrapper">
         {jobs.length === 0 ? (<EmptyState title="No automation jobs" description="Create scheduled jobs to run SEO tasks automatically." />) : (
           <DataTable columns={[
             { key: "type", label: "Type" }, { key: "cron", label: "Cron" }, { key: "status", label: "Status" }, { key: "enabled", label: "Enabled" }, { key: "actions", label: "Actions" },
