@@ -53,6 +53,15 @@ export default function ContentManagement() {
     } catch (e: any) { setError(e.message); }
   }
 
+  async function generateDraft(idea: any) {
+    setError(null); setMsg(null); setRunning(true);
+    try {
+      const r: any = await post("/api/content-generate", { idea_id: idea.id });
+      setMsg("AI draft generated via Zynx (" + (r.model || "model") + "). Review before publishing.");
+      await load();
+    } catch (e: any) { setError(e.message); } finally { setRunning(false); }
+  }
+
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
@@ -74,7 +83,7 @@ export default function ContentManagement() {
             { key: "title", label: "Title" }, { key: "intent", label: "Intent" }, { key: "priority", label: "Priority" }, { key: "status", label: "Status" }, { key: "actions", label: "Action" },
           ]} data={ideas} renderCell={(value: any, col: string, row: any) => {
             if (col === "status") return <Badge variant={value === "published" ? "success" : "neutral"}>{String(value)}</Badge>;
-            if (col === "actions") return <Button variant="ghost" size="sm" onClick={() => createDraft(row)}>Create draft</Button>;
+            if (col === "actions") return <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Button variant="ghost" size="sm" onClick={() => createDraft(row)}>Template draft</Button><Button variant="secondary" size="sm" disabled={running} onClick={() => generateDraft(row)}>AI draft (Zynx)</Button></div>;
             if (col === "title") return <span style={{fontSize:12}}>{String(value)}</span>;
             return String(value ?? "");
           }} />
