@@ -4,6 +4,7 @@ import { AppEnv } from "../types";
 export const indexingRoutes = new Hono<AppEnv>();
 
 indexingRoutes.get("/checklist/:websiteId", async (c) => {
+  try {
   const websiteId = c.req.param("websiteId");
   const { DB } = c.env;
   const site = await DB.prepare("SELECT id,name,domain,sitemap_url,search_console_property,ga4_property_id FROM websites WHERE id=?").bind(websiteId).first<any>();
@@ -46,6 +47,9 @@ indexingRoutes.get("/checklist/:websiteId", async (c) => {
       "Bing/IndexNow submission not implemented because no Bing credentials/API are configured.",
     ],
   });
+  } catch (e:any) {
+    return c.json({ error: "checklist_failed", message: String(e?.message || e) }, 500);
+  }
 });
 
 export default indexingRoutes;
