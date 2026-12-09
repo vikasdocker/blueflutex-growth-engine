@@ -7,16 +7,15 @@ indexingRoutes.get("/checklist/:websiteId", async (c) => {
   try {
   const websiteId = c.req.param("websiteId");
   const { DB } = c.env;
-  const site = await DB.prepare("SELECT id,name,domain,sitemap_url,search_console_property,ga4_property_id FROM websites WHERE id=?").bind(websiteId).first<any>();
+  const site = await DB.prepare("SELECT id,name,domain,sitemap_url,search_console_property FROM websites WHERE id=?").bind(websiteId).first<any>();
   if (!site) return c.json({ error:"not_found", message:"Website not found" }, 404);
 
-  const [gsc, ga4, lastAudit, openIssues, publishedDocs, lastSync] = await Promise.all([
+  const [gsc, ga4, lastAudit, openIssues, publishedDocs] = await Promise.all([
     DB.prepare("SELECT status,last_sync_at FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(websiteId).first<any>(),
     DB.prepare("SELECT status,last_sync_at FROM integrations WHERE website_id=? AND provider='google_analytics'").bind(websiteId).first<any>(),
     DB.prepare("SELECT detected_at,detail FROM seo_audits WHERE website_id=? ORDER BY detected_at DESC LIMIT 1").bind(websiteId).first<any>(),
     DB.prepare("SELECT COUNT(*) as n FROM seo_issues WHERE website_id=? AND status!='resolved'").bind(websiteId).first<any>(),
     DB.prepare("SELECT COUNT(*) as n FROM content_documents WHERE website_id=? AND status='published'").bind(websiteId).first<any>(),
-    DB.prepare("SELECT timestamp FROM activity_logs WHERE target='google_sync' ORDER BY timestamp DESC LIMIT 1").first<any>(),
   ]);
 
   const hasSitemap = !!(site.sitemap_url && String(site.sitemap_url).trim());
