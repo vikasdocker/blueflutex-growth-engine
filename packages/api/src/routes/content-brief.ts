@@ -30,7 +30,7 @@ contentBriefRoutes.post("/generate", async (c) => {
     return { ...k, overlap };
   }).filter((k:any)=>k.overlap>0 && norm(k.term)!==norm(term)).sort((a:any,b:any)=>(b.overlap-a.overlap) || ((b.opportunity_score||0)-(a.opportunity_score||0))).slice(0,12);
 
-  const comps = await DB.prepare("SELECT c.name,c.domain FROM competitors WHERE website_id=? ORDER BY created_at DESC LIMIT 10").bind(site.id).all<any>();
+  const comps = await DB.prepare("SELECT id,name,domain FROM competitors WHERE website_id=? ORDER BY created_at DESC LIMIT 10").bind(site.id).all<any>();
   const compIds = (comps.results||[]).map((x:any)=>x.id);
   let pages:any[] = [];
   if (compIds.length) {
