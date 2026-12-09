@@ -93,32 +93,30 @@ async function getSites(env: AppEnv["Bindings"]) {
   return results || [];
 }
 
-syncRoutes.post("/google", async (c) => {
-  const body = await c.req.json().catch(() => ({} as any)) as any;
-  const only = (body?.provider as string | undefined) || "all";
-  const sites = await getSites(c.env);
+export async function runGoogleSync(env: AppEnv["Bindings"], actorId: string | null, only: string = "all") {
+  const sites = await getSites(env);
   const out: any = { ok: true, gsc: [], ga4: [], errors: [] };
 
   if (only === "all" || only === "gsc") {
     try {
-      const gscSites = await listGscSites(c.env);
+      const gscSites = await listGscSites(env);
       for (const site of sites) {
         try {
           const matched = pickGscSite(gscSites, site);
           if (!matched) {
-            const erow = await c.env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
+            const erow = await env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
             let ecfg:any={}; try{ecfg=erow?.config_encrypted?JSON.parse(erow.config_encrypted):{};}catch{}
             ecfg.last_error="No matching GSC property found for this site (grant access or set correct property).";
-            await c.env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_search_console'").bind(JSON.stringify(ecfg), site.id).run();
+            await env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_search_console'").bind(JSON.stringify(ecfg), site.id).run();
             out.errors.push({ site: site.name, provider: "gsc", error: "No matching GSC property found / access not granted" });
             continue;
           }
-          out.gsc.push(await syncGscForSite(c.env, site, matched));
+          out.gsc.push(await syncGscForSite(env, site, matched));
         } catch (e: any) {
-          const erow = await c.env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
+          const erow = await env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
           let ecfg:any={}; try{ecfg=erow?.config_encrypted?JSON.parse(erow.config_encrypted):{};}catch{}
           ecfg.last_error=String(e?.message||e);
-          await c.env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_search_console'").bind(JSON.stringify(ecfg), site.id).run();
+          await env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_search_console'").bind(JSON.stringify(ecfg), site.id).run();
           out.errors.push({ site: site.name, provider: "gsc", error: String(e?.message || e) });
         }
       }
@@ -130,21 +128,27 @@ syncRoutes.post("/google", async (c) => {
   if (only === "all" || only === "ga4") {
     for (const site of sites) {
       try {
-        out.ga4.push(await syncGa4ForSite(c.env, site));
+        out.ga4.push(await syncGa4ForSite(env, site));
       } catch (e: any) {
-        const erow = await c.env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_analytics'").bind(site.id).first<any>();
+        const erow = await env.DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_analytics'").bind(site.id).first<any>();
         let ecfg:any={}; try{ecfg=erow?.config_encrypted?JSON.parse(erow.config_encrypted):{};}catch{}
         ecfg.last_error=String(e?.message||e);
-        await c.env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_analytics'").bind(JSON.stringify(ecfg), site.id).run();
+        await env.DB.prepare("UPDATE integrations SET status='error', updated_at=datetime('now'), config_encrypted=? WHERE website_id=? AND provider='google_analytics'").bind(JSON.stringify(ecfg), site.id).run();
         out.errors.push({ site: site.name, provider: "ga4", error: String(e?.message || e) });
       }
     }
   }
 
   out.ok = out.errors.length === 0;
+  await env.DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,datetime('now'))")
+    .bind(crypto.randomUUID(), actorId, "google_sync", "google", JSON.stringify({ ok: out.ok, gsc: out.gsc.length, ga4: out.ga4.length, errors: out.errors.length })).run();
+  return out;
+}
 
-  await c.env.DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,datetime('now'))")
-    .bind(crypto.randomUUID(), (c.get("user") as any)?.id ?? null, "google_sync", "google", JSON.stringify({ ok: out.ok, gsc: out.gsc.length, ga4: out.ga4.length, errors: out.errors.length })).run();
+syncRoutes.post("/google", async (c) => {
+  const body = await c.req.json().catch(() => ({} as any)) as any;
+  const only = (body?.provider as string | undefined) || "all";
+  const out = await runGoogleSync(c.env, (c.get("user") as any)?.id ?? null, only);
   return c.json(out, out.ok ? 200 : 207);
 });
 

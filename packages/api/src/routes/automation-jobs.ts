@@ -2,9 +2,65 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
+import { runGoogleSync } from "./sync";
+import { runSeoAudit } from "../lib/crawler";
 export const automationJobRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ website_id: z.string().uuid().optional().nullable(), type: z.string().min(1).max(100), cron: z.string().optional().nullable(), enabled: z.boolean().default(true) });
+const Upsert = z.object({ website_id: z.string().min(1).max(100).optional().nullable(), type: z.string().min(1).max(100), cron: z.string().optional().nullable(), enabled: z.boolean().default(true) });
+
+automationJobRoutes.post("/:id/run", uuidParam, async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  const { DB } = c.env;
+  const job = await DB.prepare("SELECT * FROM automation_jobs WHERE id=?").bind(c.req.param("id")).first<any>();
+  if (!job) return c.json({ error:"not_found", message:"Automation job not found" }, 404);
+  const runId = crypto.randomUUID(); const started = new Date().toISOString();
+  await DB.prepare("INSERT INTO automation_runs (id,job_id,status,started_at,finished_at,output_summary,error_message) VALUES (?,?,?,?,NULL,NULL,NULL)").bind(runId, job.id, 'running', started).run();
+  await DB.prepare("UPDATE automation_jobs SET status='running', updated_at=? WHERE id=?").bind(started, job.id).run();
+  try {
+    let summary:any = null;
+    if (job.type === 'google_sync') {
+      summary = await runGoogleSync(c.env, user.id, 'all');
+    } else if (job.type === 'seo_audit') {
+      if (!job.website_id) throw new Error('seo_audit job requires website_id');
+      const site = await DB.prepare("SELECT id,name,domain,sitemap_url FROM websites WHERE id=?").bind(job.website_id).first<any>();
+      if (!site) throw new Error('Website not found for job');
+      const result = await runSeoAudit(site, 10);
+      summary = { ok:true, site: site.name, pagesCrawled: result.summary.pagesCrawled, issueCount: result.summary.issueCount, score: result.summary.score };
+      // store issues same as run endpoint
+      const now = new Date().toISOString();
+      const seen = new Set<string>();
+      for (const issue of result.issues) {
+        const issueUrl = issue.url || site.domain;
+        const key = issue.issue_type + "::" + issueUrl; seen.add(key);
+        const detail = JSON.stringify({ title: issue.title, description: issue.description, recommendation: issue.recommendation, score: result.summary.score, scannedAt: now, source: "crawler" });
+        const existing = await DB.prepare("SELECT id FROM seo_audits WHERE website_id=? AND check_name=? AND url IS ? AND resolved_at IS NULL LIMIT 1").bind(site.id, issue.issue_type, issueUrl).first<any>();
+        if (existing) await DB.prepare("UPDATE seo_audits SET severity=?, detail=?, detected_at=? WHERE id=?").bind(issue.severity, detail, now, existing.id).run();
+        else await DB.prepare("INSERT INTO seo_audits (id,website_id,url,check_name,severity,detail,detected_at,resolved_at) VALUES (?,?,?,?,?,?,?,NULL)").bind(crypto.randomUUID(), site.id, issueUrl, issue.issue_type, issue.severity, detail, now).run();
+        const ex2 = await DB.prepare("SELECT id FROM seo_issues WHERE website_id=? AND issue_type=? AND url IS ? AND status != 'resolved' LIMIT 1").bind(site.id, issue.issue_type, issueUrl).first<any>();
+        if (ex2) await DB.prepare("UPDATE seo_issues SET severity=?, title=?, description=?, recommendation=?, details_json=?, updated_at=?, detected_at=? WHERE id=?").bind(issue.severity, issue.title, issue.description, issue.recommendation, detail, now, now, ex2.id).run();
+        else await DB.prepare("INSERT INTO seo_issues (id,website_id,issue_type,severity,status,url,title,description,recommendation,details_json,detected_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, issue.issue_type, issue.severity, 'open', issueUrl, issue.title, issue.description, issue.recommendation, detail, now, now, now).run();
+      }
+      const openAudits = await DB.prepare("SELECT id,check_name,url,detail FROM seo_audits WHERE website_id=? AND resolved_at IS NULL").bind(site.id).all<any>();
+      for (const row of (openAudits.results||[])) { const k=row.check_name+"::"+row.url; let src=""; try{src=JSON.parse(row.detail||"{}").source||"";}catch{} if(!seen.has(k)&&src==="crawler") await DB.prepare("UPDATE seo_audits SET resolved_at=? WHERE id=?").bind(now,row.id).run(); }
+      const openIssues = await DB.prepare("SELECT id,issue_type,url,details_json FROM seo_issues WHERE website_id=? AND status != 'resolved'").bind(site.id).all<any>();
+      for (const row of (openIssues.results||[])) { const k=row.issue_type+"::"+row.url; let src=""; try{src=JSON.parse(row.details_json||"{}").source||"";}catch{} if(!seen.has(k)&&src==="crawler") await DB.prepare("UPDATE seo_issues SET status='resolved', resolved_at=?, updated_at=? WHERE id=?").bind(now,now,row.id).run(); }
+    } else {
+      throw new Error(`Unsupported job type: ${job.type}. Supported: google_sync, seo_audit`);
+    }
+    const finished = new Date().toISOString();
+    await DB.prepare("UPDATE automation_runs SET status='completed', finished_at=?, output_summary=?, error_message=NULL WHERE id=?").bind(finished, JSON.stringify(summary).slice(0,4000), runId).run();
+    await DB.prepare("UPDATE automation_jobs SET status='completed', last_run_at=?, updated_at=? WHERE id=?").bind(finished, finished, job.id).run();
+    await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(), user.id, 'automation_job.run', 'job:'+job.id, JSON.stringify({type:job.type, ok:true}), finished).run();
+    return c.json({ ok:true, run_id: runId, job_id: job.id, type: job.type, summary });
+  } catch (e:any) {
+    const finished = new Date().toISOString();
+    const msg = String(e?.message || e);
+    await DB.prepare("UPDATE automation_runs SET status='failed', finished_at=?, error_message=? WHERE id=?").bind(finished, msg.slice(0,1000), runId).run();
+    await DB.prepare("UPDATE automation_jobs SET status='failed', last_run_at=?, updated_at=? WHERE id=?").bind(finished, finished, job.id).run();
+    await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,?)").bind(crypto.randomUUID(), user.id, 'automation_job.run_failed', 'job:'+job.id, JSON.stringify({type:job.type, error:msg}), finished).run();
+    return c.json({ error:'job_failed', message: msg, run_id: runId }, 500);
+  }
+});
 automationJobRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);

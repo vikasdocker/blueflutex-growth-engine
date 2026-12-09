@@ -4,7 +4,7 @@ import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
 export const automationRunRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
-const Upsert = z.object({ job_id: z.string().uuid(), status: z.enum(["idle","scheduled","running","completed","failed","cancelled"]), output_summary: z.string().optional().nullable(), error_message: z.string().optional().nullable() });
+const Upsert = z.object({ job_id: z.string().min(1).max(100), status: z.enum(["idle","scheduled","running","completed","failed","cancelled"]), output_summary: z.string().optional().nullable(), error_message: z.string().optional().nullable() });
 automationRunRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);

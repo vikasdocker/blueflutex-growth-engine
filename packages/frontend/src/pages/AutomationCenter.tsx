@@ -13,7 +13,7 @@ export default function AutomationCenter() {
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
   async function load() { try { const [j, r] = await Promise.all([get<{ items: any[] }>("/api/automation-jobs?pageSize=100"), get<{ items: any[] }>("/api/automation-runs?pageSize=50")]); setJobs(j.items ?? []); setRuns(r.items ?? []); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
   async function toggle(id: string, enabled: boolean) { try { await patch(`/api/automation-jobs/${id}`, { enabled }); load(); } catch (e: any) { setError(e.message); } }
-  async function runNow(id: string) { try { await post(`/api/automation-runs`, { job_id: id, status: "running" }); load(); } catch (e: any) { setError(e.message); } }
+  async function runNow(id: string) { try { const r:any = await post(`/api/automation-jobs/${id}/run`, {}); setError(null); alert('Job completed: ' + (r.type||'job')); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Delete this job?")) return; try { await del(`/api/automation-jobs/${id}`); load(); } catch (e: any) { setError(e.message); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
