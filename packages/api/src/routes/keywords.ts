@@ -2,9 +2,47 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { uuidParam } from "../middleware/validate";
 import { AppEnv } from "../types";
+import { requireRole } from "../middleware/auth";
+import { googleApiFetch } from "../lib/google";
 export const keywordRoutes = new Hono<AppEnv>();
 const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) });
 const Upsert = z.object({ website_id: z.string().uuid(), cluster_id: z.string().uuid().optional().nullable(), term: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]), search_volume: z.number().int().nonnegative().optional().nullable(), difficulty: z.number().int().min(0).max(100).optional().nullable(), source: z.string().min(1).max(100), status: z.enum(["new","validated","in_progress","published","rejected"]).optional() });
+
+const DiscoverBody = z.object({ website_id: z.string().min(1).max(100), days: z.coerce.number().int().min(7).max(90).default(28), limit: z.coerce.number().int().min(1).max(100).default(50) });
+keywordRoutes.post("/discover", async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  const { DB } = c.env;
+  let body:any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
+  const p = DiscoverBody.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
+  const site = await DB.prepare("SELECT id,name,domain,search_console_property FROM websites WHERE id=?").bind(p.data.website_id).first<any>();
+  if (!site) return c.json({ error:"not_found", message:"Website not found" }, 404);
+  // Resolve GSC property from stored integration config or heuristic
+  const integ = await DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
+  let cfg:any={}; try{ cfg = integ?.config_encrypted ? JSON.parse(integ.config_encrypted) : {}; }catch{}
+  let siteUrl = cfg.matched_site_url || site.search_console_property || null;
+  if (!siteUrl) {
+    // try to discover
+    const sites = await googleApiFetch(c.env, "https://www.googleapis.com/webmasters/v3/sites");
+    const entries = (sites?.siteEntry||[]) as Array<{siteUrl:string}>;
+    const host = new URL(site.domain).hostname.replace(/^www./,'');
+    const found = entries.find(s=> (s.siteUrl||'').includes(host));
+    siteUrl = found?.siteUrl || null;
+  }
+  if (!siteUrl) return c.json({ error:"gsc_not_connected", message:"No matching GSC property found for this site. Connect/sync Google first." }, 400);
+  const end = new Date(Date.now()-24*60*60*1000).toISOString().slice(0,10);
+  const start = new Date(Date.now()-p.data.days*24*60*60*1000).toISOString().slice(0,10);
+  const data = await googleApiFetch(c.env, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, { method:'POST', body: JSON.stringify({ startDate:start, endDate:end, dimensions:['query'], rowLimit:p.data.limit }) });
+  const rows = (data?.rows||[]) as Array<{keys:string[]; clicks?:number; impressions?:number; ctr?:number; position?:number}>;
+  let inserted=0, updated=0;
+  for (const r of rows) {
+    const term = (r.keys?.[0]||'').trim(); if(!term) continue;
+    const existing = await DB.prepare("SELECT id FROM keywords WHERE website_id=? AND lower(term)=lower(?) LIMIT 1").bind(site.id, term).first<any>();
+    if (existing) { await DB.prepare("UPDATE keywords SET source='gsc', updated_at=datetime('now') WHERE id=?").bind(existing.id).run(); updated++; }
+    else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
+  }
+  await DB.prepare("INSERT INTO activity_logs (id, actor, action, target, metadata, timestamp) VALUES (?,?,?,?,?,datetime('now'))").bind(crypto.randomUUID(), user.id, 'keywords.discover_gsc', 'website:'+site.id, JSON.stringify({siteUrl, rows:rows.length, inserted, updated, start, end})).run();
+  return c.json({ ok:true, site:site.name, siteUrl, start, end, rows:rows.length, inserted, updated, note:'Keywords imported from real GSC query data. Search volume/difficulty not fabricated.' });
+});
 keywordRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
