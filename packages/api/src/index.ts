@@ -18,7 +18,7 @@ import { contentVersionRoutes } from "./routes/content-versions";
 import { seoAuditRoutes } from "./routes/seo-audits";
 import { seoIssueRoutes } from "./routes/seo-issues";
 import { analyticsRoutes } from "./routes/analytics";
-import { automationJobRoutes } from "./routes/automation-jobs";
+import { automationJobRoutes, runDueAutomationJobs } from "./routes/automation-jobs";
 import { automationRunRoutes } from "./routes/automation-runs";
 import { activityRoutes } from "./routes/activity";
 import { userRoutes } from "./routes/users";
@@ -79,4 +79,9 @@ app.notFound(async (c) => {
   return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
 });
 app.onError((err, c) => { console.error("Unhandled error:", err); return c.json({ error: "internal_server_error", message: "An unexpected error occurred" }, 500); });
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(event: ScheduledEvent, env: AppEnv["Bindings"], ctx: ExecutionContext) {
+    ctx.waitUntil(runDueAutomationJobs(env, event.cron));
+  },
+};

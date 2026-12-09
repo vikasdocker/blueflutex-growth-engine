@@ -26,3 +26,6 @@ custom_domain = true
 ENVIRONMENT = "production"
 CORS_ORIGIN = "https://seo.blueflutex.in"
 APP_ORIGIN = "https://seo.blueflutex.in"
+
+[triggers]
+crons = ["0 */6 * * *"]
