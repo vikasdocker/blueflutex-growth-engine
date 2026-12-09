@@ -69,6 +69,14 @@ export default function ContentManagement() {
       await load();
     } catch (e: any) { setError(e.message); }
   }
+  async function publishToGithub(doc: any) {
+    setError(null); setMsg(null);
+    try {
+      const r: any = await post("/api/content-publish/github", { content_document_id: doc.id });
+      setMsg("Published to GitHub: " + (r.repository || "") + " (" + (r.path || "") + ")");
+      await load();
+    } catch (e: any) { setError(e.message); }
+  }
 
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
@@ -105,7 +113,7 @@ export default function ContentManagement() {
           ]} data={docs} renderCell={(value: any, col: string, row: any) => {
             if (col === "status") return <Badge variant={value === "published" ? "success" : value === "draft" ? "neutral" : "info"}>{String(value)}</Badge>;
             if (col === "quality_score") return value == null ? <span style={{color:"var(--color-text-tertiary)"}}>Not checked</span> : <Badge variant={Number(value)>=80?"success":Number(value)>=50?"warning":"error"}>{String(value)}/100</Badge>;
-            if (col === "actions") return <Button variant="ghost" size="sm" onClick={() => qualityCheck(row)}>Quality check</Button>;
+            if (col === "actions") return <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Button variant="ghost" size="sm" onClick={() => qualityCheck(row)}>Quality check</Button><Button variant="secondary" size="sm" onClick={() => publishToGithub(row)}>Publish to GitHub</Button></div>;
             return <span style={{fontSize:12}}>{String(value ?? "")}</span>;
           }} />
         )}
