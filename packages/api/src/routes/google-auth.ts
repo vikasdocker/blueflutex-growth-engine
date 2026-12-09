@@ -133,7 +133,7 @@ googleAuthRoutes.get("/google/callback", async (c) => {
     base.google_email = email;
     base.encrypted_token = enc;
     base.secret_ref = "GOOGLE_OAUTH_CLIENT_JSON";
-    await c.env.DB.prepare("UPDATE integrations SET config_encrypted=?, status=CASE WHEN status='error' THEN 'disconnected' ELSE status END, updated_at=? WHERE id=?")
+    await c.env.DB.prepare("UPDATE integrations SET config_encrypted=?, status='connected', updated_at=? WHERE id=?")
       .bind(JSON.stringify(base), now, row.id).run();
   }
 

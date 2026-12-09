@@ -5,7 +5,7 @@ import { useAuth } from "../components/Layout";
 import {
   Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable, Badge, MetricCard,
 } from "../components/ui";
-import { get } from "../lib/api";
+import { get, post } from "../lib/api";
 
 export default function Analytics() {
   const { user } = useAuth();
@@ -14,12 +14,23 @@ export default function Analytics() {
   const [snapshots, setSnapshots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) { navigate("/login"); return; }
     load();
   }, [user, navigate]);
 
+  async function runSync() {
+    setSyncing(true); setSyncMsg(null); setError(null);
+    try {
+      const r = await post<any>("/api/sync/google", { provider: "all" });
+      const errs = (r.errors||[]).length;
+      setSyncMsg(`Sync complete. GSC sites: ${(r.gsc||[]).length}, GA4 sites: ${(r.ga4||[]).length}, errors: ${errs}.`);
+      await load();
+    } catch(e:any) { setError(e.message); } finally { setSyncing(false); }
+  }
   async function load() {
     try {
       const [intData, snapData] = await Promise.all([
@@ -55,6 +66,8 @@ export default function Analytics() {
         </div>
       </div>
 
+      <div style={{ marginBottom: "var(--space-4)" }}><Button variant="secondary" onClick={runSync} disabled={syncing}>{syncing ? "Syncing..." : "Run Google sync now"}</Button></div>
+      {syncMsg && <Alert variant="success">{syncMsg}</Alert>}
       {error && <Alert variant="error">{error}</Alert>}
 
       <Card>

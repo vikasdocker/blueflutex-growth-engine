@@ -14,6 +14,8 @@ export default function Settings() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "viewer" });
   const [googleStatus, setGoogleStatus] = useState<{connected:boolean; email?:string|null} | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ok:boolean;text:string} | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
   async function load() {
     try {
@@ -25,6 +27,18 @@ export default function Settings() {
         try { const g = await get<{connected:boolean; email?:string|null}>("/auth/google/status"); setGoogleStatus(g); } catch {}
       }
     } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+  }
+  async function runGoogleSync() {
+    setSyncing(true); setSyncMsg(null); setError(null);
+    try {
+      const r = await post<any>("/api/sync/google", { provider: "all" });
+      const gsc = (r.gsc||[]).map((x:any)=>`${x.site}: ${x.upserted} rows`).join(", ") || "no GSC rows";
+      const ga4 = (r.ga4||[]).map((x:any)=>`${x.site}: ${x.upserted} rows`).join(", ") || "no GA4 rows";
+      const errs = (r.errors||[]).map((e:any)=>`${e.site||"google"} ${e.provider||""}: ${e.error}`).join(" | ");
+      setSyncMsg({ ok: !!r.ok, text: `GSC: ${gsc}. GA4: ${ga4}.${errs ? " Errors: " + errs : ""}` });
+      await load();
+    } catch (e:any) { setSyncMsg({ ok:false, text: e.message }); }
+    finally { setSyncing(false); }
   }
   async function createUser(e: React.FormEvent) {
     e.preventDefault(); setError(null); setUserMsg(null); setCreating(true);
@@ -53,6 +67,12 @@ export default function Settings() {
         )}
         {new URLSearchParams(window.location.search).get("google") === "connected" && <Alert variant="success">Google account connected. Token stored encrypted server-side.</Alert>}
         {new URLSearchParams(window.location.search).get("google") === "error" && <Alert variant="error">Google connection failed: {new URLSearchParams(window.location.search).get("reason") || "unknown error"}</Alert>}
+        {user.role === "admin" && (
+          <div style={{ marginBottom: "var(--space-4)" }}>
+            <Button variant="secondary" onClick={runGoogleSync} disabled={syncing}>{syncing ? "Syncing..." : "Run Google sync now"}</Button>
+          </div>
+        )}
+        {syncMsg && <Alert variant={syncMsg.ok ? "success" : "error"}>{syncMsg.text}</Alert>}
         <div className="table-wrapper">
           {integrations.length === 0 ? (<EmptyState title="No integrations configured" description="Connect GSC, GA4, Bing Webmaster, or GitHub." />) : (
             <DataTable columns={[
