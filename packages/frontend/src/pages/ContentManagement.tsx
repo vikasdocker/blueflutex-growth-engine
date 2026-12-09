@@ -15,6 +15,8 @@ export default function ContentManagement() {
   const [running, setRunning] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [links, setLinks] = useState<any>(null);
+  const [linkSite, setLinkSite] = useState("");
 
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
 
@@ -76,6 +78,11 @@ export default function ContentManagement() {
       setMsg("Published to GitHub: " + (r.repository || "") + " (" + (r.path || "") + ")");
       await load();
     } catch (e: any) { setError(e.message); }
+  }
+  async function suggestLinks() {
+    if (!linkSite) return; setError(null); setMsg(null);
+    try { const r:any = await post('/api/internal-links/suggest', { website_id: linkSite, max_pages: 6 }); setLinks(r); setMsg('Internal link suggestions ready.'); }
+    catch(e:any){ setError(e.message); }
   }
 
   if (!user) return null;
