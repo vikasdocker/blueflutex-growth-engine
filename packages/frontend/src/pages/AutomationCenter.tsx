@@ -39,6 +39,11 @@ export default function AutomationCenter() {
     try { const r:any = await post('/api/automation-jobs/run-due', { cron: '0 */6 * * *' }); setMsg('Due run complete: checked ' + r.checked + ', ran ' + r.ran + '.'); await load(); }
     catch(e:any){ setError(e.message); }
   }
+  async function retryRun(runId:string) {
+    setError(null); setMsg(null);
+    try { const r:any = await post('/api/automation-runs/' + runId + '/retry', {}); setMsg('Retry completed: ' + (r.type || 'job')); await load(); }
+    catch(e:any){ setError(e.message); }
+  }
   async function toggle(id: string, enabled: boolean) { try { await patch(`/api/automation-jobs/${id}`, { enabled }); load(); } catch (e: any) { setError(e.message); } }
   async function runNow(id: string) { try { const r:any = await post(`/api/automation-jobs/${id}/run`, {}); setError(null); alert('Job completed: ' + (r.type||'job')); load(); } catch (e: any) { setError(e.message); } }
   async function remove(id: string) { if (!confirm("Delete this job?")) return; try { await del(`/api/automation-jobs/${id}`); load(); } catch (e: any) { setError(e.message); } }
@@ -85,8 +90,8 @@ export default function AutomationCenter() {
       <Card><CardBody><CardHeader title="Recent executions" /><div className="table-wrapper">
         {runs.length === 0 ? (<EmptyState title="No runs yet" description="Execution history appears here once jobs run." />) : (
           <DataTable columns={[
-            { key: "job_id", label: "Job" }, { key: "status", label: "Status" }, { key: "started_at", label: "Started" }, { key: "finished_at", label: "Finished" }, { key: "error_message", label: "Error" },
-          ]} data={runs} renderCell={(value, col: string) => { if (col === "status") return <Badge variant={value === "completed" ? "success" : value === "failed" ? "error" : "neutral"}>{String(value)}</Badge>; if (col === "error_message") return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; }} />
+            { key: "job_id", label: "Job" }, { key: "status", label: "Status" }, { key: "started_at", label: "Started" }, { key: "finished_at", label: "Finished" }, { key: "error_message", label: "Error" }, { key: "actions", label: "Action" },
+          ]} data={runs} renderCell={(value, col: string, row:any) => { if (col === "status") return <Badge variant={value === "completed" ? "success" : value === "failed" ? "error" : "neutral"}>{String(value)}</Badge>; if (col === "actions") return row.status === 'failed' ? <Button variant="ghost" size="sm" onClick={()=>retryRun(row.id)}>Retry</Button> : <span style={{fontSize:12,color:"var(--color-text-muted)"}}>-</span>; if (col === "error_message") return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; return <span style={{fontSize:12}}>{String(value ?? "-")}</span>; }} />
         )}
       </div></CardBody></Card>
     </>
