@@ -126,6 +126,32 @@ automationJobRoutes.get("/:id", uuidParam, async (c) => {
   if (!r) return c.json({ error:"not_found", message:"Automation job not found" }, 404);
   return c.json(r);
 });
+automationJobRoutes.post("/presets/site", async (c) => {
+  const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
+  let body:any; try{ body=await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
+  const website_id = String(body?.website_id || "").trim();
+  if (!website_id) return c.json({ error:"validation_error", message:"website_id required" }, 400);
+  const { DB } = c.env;
+  const site = await DB.prepare("SELECT id,name FROM websites WHERE id=?").bind(website_id).first<any>();
+  if (!site) return c.json({ error:"not_found", message:"Website not found" }, 404);
+  const presets = [
+    { type: "google_sync", cron: "0 */6 * * *", enabled: true },
+    { type: "seo_audit", cron: "0 */6 * * *", enabled: true },
+    { type: "keyword_discover", cron: "0 */6 * * *", enabled: true },
+    { type: "competitor_crawl", cron: "0 */6 * * *", enabled: false },
+  ];
+  const now = new Date().toISOString(); const created:any[] = []; const skipped:any[] = [];
+  for (const p of presets) {
+    const ex = await DB.prepare("SELECT id FROM automation_jobs WHERE website_id=? AND type=? LIMIT 1").bind(site.id, p.type).first<any>();
+    if (ex) { skipped.push(p.type); continue; }
+    const id = crypto.randomUUID();
+    await DB.prepare("INSERT INTO automation_jobs (id,website_id,type,cron,enabled,status,last_run_at,created_at,updated_at) VALUES (?,?,?,?,?,?,NULL,?,?)")
+      .bind(id, site.id, p.type, p.cron, p.enabled ? 1 : 0, "idle", now, now).run();
+    created.push(p.type);
+  }
+  return c.json({ ok:true, website:{id:site.id,name:site.name}, created, skipped, note:"Safe presets created (real job types only). competitor_crawl disabled by default to control crawl load." }, 201);
+});
+
 automationJobRoutes.post("/", async (c) => {
   let body: any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
   const p = Upsert.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
