@@ -1,12 +1,21 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
+import { AnimatedDonut } from "../components/AnimatedDonut";
 import { Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable, Badge } from "../components/ui";
 import { get, post } from "../lib/api";
+const intentLabels = [
+  { id: "informational", name: "Informational" },
+  { id: "navigational", name: "Navigational" },
+  { id: "commercial", name: "Commercial" },
+  { id: "transactional", name: "Transactional" },
+];
+
 export default function KeywordManagement() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [keywords, setKeywords] = useState<any[]>([]);
+  const [countsByIntent, setCountsByIntent] = useState<Record<string, number>>();
   const [sites, setSites] = useState<any[]>([]);
   const [websiteId, setWebsiteId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -14,7 +23,20 @@ export default function KeywordManagement() {
   const [msg, setMsg] = useState<string|null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const [k,w] = await Promise.all([get<{ items: any[] }>("/api/keywords?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50")]); setKeywords(k.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id);} catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() {
+    try {
+      const [keywordData, websiteData] = await Promise.all([
+        get<{ items: any[]; countsByIntent: Record<string, number> }>("/api/keywords?pageSize=100"),
+        get<{ items: any[] }>("/api/websites?pageSize=50"),
+      ]);
+      setKeywords(keywordData.items ?? []);
+      setCountsByIntent(keywordData.countsByIntent);
+      const websites = websiteData.items ?? [];
+      setSites(websites);
+      setWebsiteId(id => id || websites[0]?.id || "");
+    } catch (e: any) { setError(e.message); }
+    finally { setLoading(false); }
+  }
   async function discover(){ if(!websiteId) return; setRunning(true); setError(null); setMsg(null); try{ const r:any = await post('/api/keywords/discover',{website_id:websiteId, days:28, limit:50}); setMsg(`Imported real GSC queries for ${r.site}: ${r.inserted} new, ${r.updated} existing (${r.rows} rows, ${r.start}..${r.end}). No volume/difficulty fabricated.`); await load(); } catch(e:any){ setError(e.message); } finally { setRunning(false); } }
   async function autoCluster(){ if(!websiteId) return; setRunning(true); setError(null); setMsg(null); try{ const r:any = await post('/api/clusters/auto',{website_id:websiteId}); setMsg(`Clustered ${r.assigned} keywords into ${r.createdClusters} new clusters (total keywords ${r.totalKeywords}). ${r.note||''}`); await load(); } catch(e:any){ setError(e.message); } finally { setRunning(false); } }
   if (!user) return null;
@@ -33,6 +55,13 @@ export default function KeywordManagement() {
       </div>
       {error && <Alert variant="error">{error}</Alert>}
       {msg && <Alert variant="success">{msg}</Alert>}
+      <AnimatedDonut
+        title="Keywords by intent"
+        description="Saved intent labels across all managed websites. New Search Console imports default to Informational."
+        totalLabel="Tracked keywords"
+        segments={intentLabels.map(label => ({ ...label, value: countsByIntent?.[label.id] ?? 0 }))}
+        message={countsByIntent ? undefined : "Keyword counts could not be loaded."}
+      />
       <Card><CardBody><CardHeader title="Keywords" /><div className="table-wrapper">
         {keywords.length === 0 ? (<EmptyState title="No keywords" description="Add keyword research records to begin clustering opportunities." />) : (
           <DataTable columns={[

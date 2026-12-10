@@ -13,9 +13,19 @@ seoIssueRoutes.get("/", async (c) => {
   if (status) { where.push("status = ?"); args.push(status); }
   if (severity) { where.push("severity = ?"); args.push(severity); }
   const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const total = await c.env.DB.prepare(`SELECT COUNT(*) as c FROM seo_issues ${w}`).bind(...args).first<{c:number}>();
-  const { results } = await c.env.DB.prepare(`SELECT * FROM seo_issues ${w} ORDER BY detected_at DESC LIMIT ? OFFSET ?`).bind(...args, pageSize, offset).all();
-  return c.json({ items: results ?? [], page, pageSize, total: total?.c ?? 0 });
+  const [items, breakdown] = await c.env.DB.batch([
+    c.env.DB.prepare(`SELECT * FROM seo_issues ${w} ORDER BY detected_at DESC LIMIT ? OFFSET ?`).bind(...args, pageSize, offset),
+    c.env.DB.prepare(`SELECT severity, status, COUNT(*) AS count FROM seo_issues ${w} GROUP BY severity, status`).bind(...args),
+  ]);
+  let total = 0;
+  const activeBySeverity: Record<string, number> = {};
+  for (const { severity, status, count } of breakdown.results as { severity: string; status: string; count: number }[]) {
+    total += count;
+    if (status === "open" || status === "in_progress") {
+      activeBySeverity[severity] = (activeBySeverity[severity] ?? 0) + count;
+    }
+  }
+  return c.json({ items: items.results ?? [], page, pageSize, total, activeBySeverity });
 });
 seoIssueRoutes.get("/:id", uuidParam, async (c) => { const row = await c.env.DB.prepare("SELECT * FROM seo_issues WHERE id = ?").bind(c.req.param("id")).first(); if (!row) return c.json({ error: "Not found" }, 404); return c.json(row); });
 seoIssueRoutes.post("/", validate(SeoIssueUpsert), async (c) => { const d = (c as any).get("validated") as SeoIssueUpsert; const id = crypto.randomUUID(); await c.env.DB.prepare(`INSERT INTO seo_issues (id,website_id,audit_id,issue_type,severity,status,url,title,description,recommendation,details_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(id,d.website_id,d.audit_id??null,d.issue_type,d.severity,d.status,(d.url as any)||null,d.title,d.description??null,d.recommendation??null,d.details_json??"{}").run(); return c.json(await c.env.DB.prepare("SELECT * FROM seo_issues WHERE id=?").bind(id).first(),201); });

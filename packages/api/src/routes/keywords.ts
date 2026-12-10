@@ -76,8 +76,14 @@ keywordRoutes.get("/", async (c) => {
   const { DB } = c.env; const p = Pagination.safeParse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v[v.length - 1]])));
   if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
   const { page, pageSize } = p.data; const off = (page-1)*pageSize;
-  const [items, count] = await Promise.all([DB.prepare("SELECT * FROM keywords ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(pageSize, off).all(), DB.prepare("SELECT COUNT(*) as n FROM keywords").first()]);
-  return c.json({ items: items.results, total: (count as any)?.n ?? 0, page, pageSize });
+  const [items, breakdown] = await DB.batch([
+    DB.prepare("SELECT * FROM keywords ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(pageSize, off),
+    DB.prepare("SELECT intent, COUNT(*) AS count FROM keywords GROUP BY intent"),
+  ]);
+  const groups = breakdown.results as { intent: string; count: number }[];
+  const countsByIntent = Object.fromEntries(groups.map(({ intent, count }) => [intent, count]));
+  const total = groups.reduce((sum, group) => sum + group.count, 0);
+  return c.json({ items: items.results, total, page, pageSize, countsByIntent });
 });
 keywordRoutes.get("/:id", uuidParam, async (c) => {
   const { DB } = c.env; const r = await DB.prepare("SELECT * FROM keywords WHERE id=?").bind(c.req.param("id")).first();

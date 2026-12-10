@@ -1,13 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
+import { AnimatedDonut } from "../components/AnimatedDonut";
 import { Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable, Badge, MetricCard } from "../components/ui";
 import { get, post } from "../lib/api";
+const severityLabels = [
+  { id: "critical", name: "Critical" },
+  { id: "error", name: "Errors" },
+  { id: "warning", name: "Warnings" },
+  { id: "info", name: "Info" },
+];
+
 export default function TechnicalSEO() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [audits, setAudits] = useState<any[]>([]);
   const [issues, setIssues] = useState<any[]>([]);
+  const [activeBySeverity, setActiveBySeverity] = useState<Record<string, number>>();
   const [sites, setSites] = useState<any[]>([]);
   const [websiteId, setWebsiteId] = useState("");
   const [running, setRunning] = useState(false);
@@ -16,7 +25,22 @@ export default function TechnicalSEO() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!user) { navigate("/login"); return; } load(); }, [user, navigate]);
-  async function load() { try { const [a,w,i] = await Promise.all([get<{ items: any[] }>("/api/seo-audits?pageSize=100"), get<{items:any[]}>("/api/websites?pageSize=50"), get<{items:any[]}>("/api/seo-issues?pageSize=100")]); setAudits(a.items ?? []); setIssues(i.items ?? []); const ws=w.items??[]; setSites(ws); if(!websiteId && ws[0]) setWebsiteId(ws[0].id); } catch (e: any) { setError(e.message); } finally { setLoading(false); } }
+  async function load() {
+    try {
+      const [auditData, websiteData, issueData] = await Promise.all([
+        get<{ items: any[] }>("/api/seo-audits?pageSize=100"),
+        get<{ items: any[] }>("/api/websites?pageSize=50"),
+        get<{ items: any[]; activeBySeverity: Record<string, number> }>("/api/seo-issues?pageSize=100"),
+      ]);
+      setAudits(auditData.items ?? []);
+      setIssues(issueData.items ?? []);
+      setActiveBySeverity(issueData.activeBySeverity);
+      const websites = websiteData.items ?? [];
+      setSites(websites);
+      setWebsiteId(id => id || websites[0]?.id || "");
+    } catch (e: any) { setError(e.message); }
+    finally { setLoading(false); }
+  }
   async function runAudit() {
     if (!websiteId) return; setRunning(true); setError(null); setRunResult(null);
     try { const r = await post<any>("/api/seo-audits/run", { website_id: websiteId, max_pages: 10 }); setRunResult(r.summary); await load(); }
@@ -47,6 +71,13 @@ export default function TechnicalSEO() {
       {error && <Alert variant="error">{error}</Alert>}
       {!websiteId && sites.length===0 && <Alert variant="info">No websites found. Add a website first, then run an audit.</Alert>}
       {runResult && <Alert variant="success">Audit complete: score {runResult.score}/100, {runResult.pagesCrawled} pages crawled, {runResult.issueCount} issues ({runResult.critical} critical, {runResult.errors} errors, {runResult.warnings} warnings). Heuristic score, not a Google ranking score.</Alert>}
+      <AnimatedDonut
+        title="Active issues by severity"
+        description="Open and in-progress issues across all managed websites"
+        totalLabel="Active issues"
+        segments={severityLabels.map(label => ({ ...label, value: activeBySeverity?.[label.id] ?? 0 }))}
+        message={activeBySeverity ? undefined : "Issue counts could not be loaded."}
+      />
       {checklist && <Card><CardBody><CardHeader title="Indexing readiness checklist (real data)" />
         <p style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>{(checklist.notes||[])[0]}</p>
         <p style={{fontSize:13,marginBottom:12}}>Passed: {checklist.summary?.passed}/{checklist.summary?.total} | Ready for indexing review: {String(checklist.summary?.readyForIndexingReview)}</p>
