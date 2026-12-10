@@ -36,6 +36,7 @@ import { reportsRoutes } from "./routes/reports";
 import { aiVisibilityRoutes } from "./routes/ai-visibility";
 import { marketRoutes } from "./routes/market";
 import { backlinksRoutes } from "./routes/backlinks";
+import { domainResearchRoutes } from "./routes/domain-research";
 import googleAuthRoutes from "./routes/google-auth";
 import syncRoutes from "./routes/sync";
 import { AppEnv } from "./types";
@@ -96,6 +97,7 @@ app.route("/api/reports", reportsRoutes);
 app.route("/api/ai-visibility", aiVisibilityRoutes);
 app.route("/api/market", marketRoutes);
 app.route("/api/backlinks", backlinksRoutes);
+app.route("/api/domain-research", domainResearchRoutes);
 app.notFound(async (c) => {
   const path = new URL(c.req.url).pathname;
   if (path.startsWith("/api") || path.startsWith("/auth") || path.startsWith("/health")) {

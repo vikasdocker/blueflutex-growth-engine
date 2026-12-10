@@ -1,12 +1,13 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Home, Calculator, FileText, ClipboardList, BarChart3, Activity, Settings, LogOut, Menu, X, Search } from "lucide-react";
+import { LayoutDashboard, Home, Calculator, FileText, ClipboardList, BarChart3, Activity, Settings, LogOut, Menu, X, Search, Globe2 } from "lucide-react";
 import { Button } from "./ui";
 import { getSession, logout, SessionUser } from "../lib/auth";
 
 interface NavItem { label: string; href: string; icon: React.ElementType; }
 const NAV: NavItem[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
+  { label: "Domain Research", href: "/domain-research", icon: Globe2 },
   { label: "Websites", href: "/websites", icon: Home },
   { label: "Keywords", href: "/keywords", icon: Calculator },
   { label: "Competitors", href: "/competitors", icon: Search },
