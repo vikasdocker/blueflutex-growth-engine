@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
 import { Card, CardBody, CardHeader, Button, Alert, EmptyState, DataTable, Badge, Spinner } from "../components/ui";
-import { get, post } from "../lib/api";
+import { get, post, patch, del } from "../lib/api";
 export default function Settings() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -13,6 +13,10 @@ export default function Settings() {
   const [userMsg, setUserMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "viewer" });
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", email: "", role: "viewer" });
+  const [pwId, setPwId] = useState<string | null>(null);
+  const [pw, setPw] = useState("");
   const [googleStatus, setGoogleStatus] = useState<{connected:boolean; email?:string|null} | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ok:boolean;text:string} | null>(null);
@@ -54,6 +58,11 @@ export default function Settings() {
       setUsers(u.items ?? []);
     } catch (e: any) { setError(e.message); } finally { setCreating(false); }
   }
+  function startEdit(u:any){ setEditId(u.id); setEditForm({ name: u.name || "", email: u.email || "", role: u.role || "viewer" }); setPwId(null); setPw(""); }
+  async function saveEdit(id:string){ setError(null); setUserMsg(null); try { await patch('/api/users/'+id, { name: editForm.name || null, email: editForm.email, role: editForm.role }); setUserMsg('User updated.'); setEditId(null); const u = await get<{ items: any[] }>('/api/users'); setUsers(u.items ?? []); await load(); } catch(e:any){ setError(e.message); } }
+  async function resetPassword(id:string){ if(!pw || pw.length<8){ setError('Password must be at least 8 characters'); return; } setError(null); setUserMsg(null); try { await post('/api/users/'+id+'/reset-password', { password: pw }); setUserMsg('Password reset. User sessions invalidated.'); setPwId(null); setPw(''); } catch(e:any){ setError(e.message); } }
+  async function deleteUser(u:any){ if(!confirm('Delete user ' + u.email + '? This cannot be undone.')) return; setError(null); setUserMsg(null); try { await del('/api/users/'+u.id); setUserMsg('User deleted.'); const r = await get<{ items: any[] }>('/api/users'); setUsers(r.items ?? []); } catch(e:any){ setError(e.message); } }
+  async function transferOwnership(u:any){ if(!confirm('Transfer primary ownership/admin control to ' + u.email + '? Your role will become editor.')) return; setError(null); setUserMsg(null); try { const r:any = await post('/api/users/'+u.id+'/transfer-ownership', { confirm:true }); setUserMsg(r.message || 'Ownership transferred.'); await load(); } catch(e:any){ setError(e.message); } }
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
   return (<>
@@ -101,10 +110,24 @@ export default function Settings() {
           </form>
           <div className="table-wrapper">
             {users.length === 0 ? <EmptyState title="No users found" description="Users you add will appear here." /> : (
-              <DataTable columns={[{ key: "name", label: "Name" }, { key: "email", label: "Email" }, { key: "role", label: "Role" }, { key: "created_at", label: "Created" }]} data={users}
-                renderCell={(value, col) => { if (col === "role") return <Badge variant={value === "admin" ? "info" : value === "editor" ? "success" : "neutral"}>{String(value)}</Badge>; return String(value ?? "—"); }} />
+              <DataTable columns={[{ key: "name", label: "Name" }, { key: "email", label: "Email" }, { key: "role", label: "Role" }, { key: "created_at", label: "Created" }, { key: "actions", label: "Actions" }]} data={users}
+                renderCell={(value, col, row:any) => {
+                  if (col === "name" && editId === row.id) return <input value={editForm.name} onChange={e=>setEditForm({...editForm,name:e.target.value})} placeholder="Name" />;
+                  if (col === "email" && editId === row.id) return <input type="email" value={editForm.email} onChange={e=>setEditForm({...editForm,email:e.target.value})} />;
+                  if (col === "role") return editId === row.id
+                    ? <select value={editForm.role} onChange={e=>setEditForm({...editForm,role:e.target.value})}><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></select>
+                    : <Badge variant={value === "admin" ? "info" : value === "editor" ? "success" : "neutral"}>{String(value)}</Badge>;
+                  if (col === "actions") return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+                    {editId === row.id ? (<><Button size="sm" onClick={()=>saveEdit(row.id)}>Save</Button><Button size="sm" variant="secondary" onClick={()=>setEditId(null)}>Cancel</Button></>) : (<Button size="sm" variant="secondary" onClick={()=>startEdit(row)}>Edit</Button>)}
+                    {pwId === row.id ? (<><input type="password" value={pw} onChange={e=>setPw(e.target.value)} placeholder="New password" style={{maxWidth:180}} /><Button size="sm" onClick={()=>resetPassword(row.id)}>Set</Button><Button size="sm" variant="secondary" onClick={()=>{setPwId(null); setPw('');}}>Cancel</Button></>) : (<Button size="sm" variant="ghost" onClick={()=>{setPwId(row.id); setPw(''); setEditId(null);}}>Reset password</Button>)}
+                    {user.id !== row.id && row.role !== 'admin' && <Button size="sm" variant="ghost" onClick={()=>transferOwnership(row)}>Make owner</Button>}
+                    {user.id !== row.id && <Button size="sm" variant="danger" onClick={()=>deleteUser(row)}>Delete</Button>}
+                  </div>;
+                  return String(value ?? "—");
+                }} />
             )}
           </div>
+          <p className="small" style={{marginTop:"var(--space-3)"}}>“Make owner” promotes the selected user to admin and changes your role to editor (keeps access, transfers primary control). Password resets invalidate existing sessions.</p>
         </CardBody></Card>
       )}
       {user.role === "admin" && (
