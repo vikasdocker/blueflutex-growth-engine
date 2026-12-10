@@ -9,15 +9,32 @@ const Pagination = z.object({ page: z.coerce.number().int().min(1).default(1), p
 const Upsert = z.object({ website_id: z.string().min(1).max(100), cluster_id: z.string().min(1).max(100).optional().nullable(), term: z.string().min(1).max(255), intent: z.enum(["informational","transactional","navigational","commercial"]), search_volume: z.number().int().nonnegative().optional().nullable(), difficulty: z.number().int().min(0).max(100).optional().nullable(), source: z.string().min(1).max(100), status: z.enum(["new","validated","in_progress","published","rejected"]).optional() });
 
 const DiscoverBody = z.object({ website_id: z.string().min(1).max(100), days: z.coerce.number().int().min(7).max(90).default(28), limit: z.coerce.number().int().min(1).max(100).default(50) });
+
+const InsightsBody = z.object({ website_id: z.string().min(1).max(100), days: z.coerce.number().int().min(7).max(90).default(28), limit: z.coerce.number().int().min(1).max(250).default(100) });
+
+async function getGscSiteUrl(DB:any, env:any, site:any){
+  const integ = await DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first() as any;
+  let cfg:any={}; try{ cfg = integ?.config_encrypted ? JSON.parse(integ.config_encrypted) : {}; }catch{}
+  let siteUrl = cfg.matched_site_url || site.search_console_property || null;
+  if (!siteUrl) {
+    const sites = await googleApiFetch(env, "https://www.googleapis.com/webmasters/v3/sites");
+    const entries = (sites?.siteEntry||[]) as Array<{siteUrl:string}>;
+    const host = new URL(site.domain).hostname.replace(/^www./,'');
+    const found = entries.find((s:any)=> (s.siteUrl||'').includes(host));
+    siteUrl = found?.siteUrl || null;
+  }
+  return siteUrl;
+}
+
 keywordRoutes.post("/discover", async (c) => {
   const user = c.get("user"); if (!user || (user.role !== "admin" && user.role !== "super_admin")) return c.json({ error:"forbidden", message:"Admin role required" }, 403);
   const { DB } = c.env;
   let body:any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }
   const p = DiscoverBody.safeParse(body); if (!p.success) return c.json({ error:"validation_error", issues: p.error.flatten().fieldErrors }, 400);
-  const site = await DB.prepare("SELECT id,name,domain,search_console_property FROM websites WHERE id=?").bind(p.data.website_id).first<any>();
+  const site = await DB.prepare("SELECT id,name,domain,search_console_property FROM websites WHERE id=?").bind(p.data.website_id).first() as any;
   if (!site) return c.json({ error:"not_found", message:"Website not found" }, 404);
   // Resolve GSC property from stored integration config or heuristic
-  const integ = await DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first<any>();
+  const integ = await DB.prepare("SELECT config_encrypted FROM integrations WHERE website_id=? AND provider='google_search_console'").bind(site.id).first() as any;
   let cfg:any={}; try{ cfg = integ?.config_encrypted ? JSON.parse(integ.config_encrypted) : {}; }catch{}
   let siteUrl = cfg.matched_site_url || site.search_console_property || null;
   if (!siteUrl) {
@@ -48,7 +65,7 @@ keywordRoutes.post("/discover", async (c) => {
     const ctr = Number(r.ctr || 0);
     const position = Number(r.position || 0);
     const opportunity = score(impressions, ctr, position);
-    const existing = await DB.prepare("SELECT id FROM keywords WHERE website_id=? AND lower(term)=lower(?) LIMIT 1").bind(site.id, term).first<any>();
+    const existing = await DB.prepare("SELECT id FROM keywords WHERE website_id=? AND lower(term)=lower(?) LIMIT 1").bind(site.id, term).first() as any;
     if (existing) { await DB.prepare("UPDATE keywords SET source='gsc', impressions=?, clicks=?, ctr=?, position=?, opportunity_score=?, updated_at=datetime('now') WHERE id=?").bind(impressions, clicks, ctr, position, opportunity, existing.id).run(); updated++; }
     else { await DB.prepare("INSERT INTO keywords (id,website_id,cluster_id,term,intent,search_volume,difficulty,source,status,impressions,clicks,ctr,position,opportunity_score,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(), site.id, null, term, 'informational', null, null, 'gsc', 'new', impressions, clicks, ctr, position, opportunity, new Date().toISOString(), new Date().toISOString()).run(); inserted++; }
   }

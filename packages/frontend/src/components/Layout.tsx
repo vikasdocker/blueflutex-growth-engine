@@ -10,6 +10,7 @@ const NAV: NavItem[] = [
   { label: "Websites", href: "/websites", icon: Home },
   { label: "Keywords", href: "/keywords", icon: Calculator },
   { label: "Competitors", href: "/competitors", icon: Search },
+  { label: "Insights", href: "/insights", icon: BarChart3 },
   { label: "Content", href: "/content", icon: FileText },
   { label: "Technical SEO", href: "/tech-seo", icon: ClipboardList },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
