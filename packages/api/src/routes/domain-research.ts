@@ -70,11 +70,19 @@ function seoSummary(rows: Snapshot[], trackedKeywords: number, openIssues: numbe
   };
 }
 
-function aiSummary(site: ResearchSite, probes: Probe[]): ResearchAiModel[] {
-  const host = hostname(site.domain);
-  const brand = words(site.name);
+function mentionMatch(entity: ResearchSite) {
+  const host = hostname(entity.domain);
+  const brand = words(entity.name);
   const escapedHost = host?.replace(/[^a-z0-9-]/gi, "\\$&");
   const mentionsHost = escapedHost ? new RegExp("(^|[^\\p{L}\\p{N}.@_-])" + escapedHost + "(?=$|[^\\p{L}\\p{N}.@_-]|\\.(?:\\s|$))", "iu") : null;
+  return (body: string, normalized: string) => hasPhrase(normalized, brand) || (mentionsHost?.test(body) ?? false);
+}
+
+function aiSummary(site: ResearchSite, probes: Probe[], competitors: Competitor[]): ResearchAiModel[] {
+  const host = hostname(site.domain);
+  const siteMatches = mentionMatch(site);
+  const competitorMatches = competitors.map(competitor => ({ id: competitor.id, matches: mentionMatch(competitor) }));
+
   const models = new Map<string, { provider: string; model: string | null; urls: Set<string>; days: Map<string, ResearchAiDay> }>();
   for (const probe of probes) {
     if (!probe.response_text?.trim()) continue;
@@ -92,10 +100,13 @@ function aiSummary(site: ResearchSite, probes: Probe[]): ResearchAiModel[] {
       model.urls.add(url.toString());
     }
     const response = words(body);
-    const mentioned = links.length > 0 || hasPhrase(response, brand) || (mentionsHost?.test(body) ?? false);
-    const day = model.days.get(probe.day) ?? { date: probe.day, checks: 0, mentions: 0 };
+    const mentioned = links.length > 0 || siteMatches(body, response);
+    const day = model.days.get(probe.day) ?? { date: probe.day, checks: 0, mentions: 0, competitorMentions: {} };
     day.checks++;
     if (mentioned) day.mentions++;
+    for (const { id, matches } of competitorMatches) {
+      if (matches(body, response)) day.competitorMentions[id] = (day.competitorMentions[id] ?? 0) + 1;
+    }
     model.days.set(probe.day, day);
   }
   return [...models.values()].map(({ provider, model, urls, days }) => {
@@ -156,10 +167,12 @@ async function buildReport(db: D1Database, site: ResearchSite, days: number): Pr
     db.prepare("SELECT competitor_id,url,title,h1,meta_description FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.competitor_id,p.url ORDER BY p.fetched_at DESC,p.id DESC) AS latest FROM competitor_pages p JOIN competitors c ON c.id=p.competitor_id WHERE c.website_id=?) WHERE latest=1 AND status_code BETWEEN 200 AND 299 ORDER BY fetched_at DESC,url LIMIT 200").bind(site.id),
   ]);
   const siteCounts = counts.results[0] as { keywords: number; issues: number };
+  const aiCompetitors = (competitors.results as Competitor[]).slice(0, 10);
   return {
     site, days,
     seo: seoSummary(snapshots.results as Snapshot[], siteCounts.keywords, siteCounts.issues),
-    ai: aiSummary(site, probes.results as Probe[]),
+    ai: aiSummary(site, probes.results as Probe[], aiCompetitors),
+    aiCompetitors,
     opportunities: opportunities(keywords.results as Keyword[], competitors.results as Competitor[], (pages.results as CompetitorPage[]).filter(page => hostname(page.url) && /^https?:\/\//i.test(page.url))),
   };
 }

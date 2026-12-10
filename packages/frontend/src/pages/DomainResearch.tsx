@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, Globe2, Search, Sparkles
 import { Link, useSearchParams } from "react-router-dom";
 import type { DomainResearchReport, ResearchAiModel, ResearchSite } from "../../../shared/src/domain-research";
 import { useAuth } from "../components/Layout";
+import { AnimatedTrend, MentionGauge } from "../components/AnimatedTrend";
 import { Alert, Button, Spinner } from "../components/ui";
 import { apiJson, get, post } from "../lib/api";
 import "./DomainResearch.css";
@@ -10,10 +11,8 @@ import "./DomainResearch.css";
 const ranges = [7, 28, 90];
 const number = new Intl.NumberFormat();
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const count = (value: number | null) => value === null ? "—" : number.format(value);
 const percent = (value: number | null) => value === null ? "—" : decimal.format(value * 100) + "%";
-const dateLabel = (value: string) => date.format(new Date(value + "T00:00:00Z"));
 const errorMessage = (error: unknown) => error instanceof Error ? error.message.replace(/^API \d+: /, "") : "Please try again.";
 
 function hostname(domain: string) {
@@ -26,45 +25,6 @@ function Metrics({ items }: { items: { label: string; value: string }[] }) {
       <dt>{label}</dt><dd>{value}</dd>
     </div>
   ))}</dl>;
-}
-
-function Trend({ title, points, percentage = false }: {
-  title: string; points: { date: string; value: number | null }[]; percentage?: boolean;
-}) {
-  const observed = points.filter(point => point.value !== null);
-  if (observed.length === 0) return <p className="research-empty">No observations in this date range.</p>;
-  const limit = percentage ? 1 : Math.max(1, ...observed.map(point => point.value ?? 0));
-  const format = percentage ? percent : count;
-  const first = points[0].date;
-  const last = points[points.length - 1].date;
-  const observedByDate = new Map(points.map(point => [point.date, point.value]));
-  const dailyPoints = [];
-  for (let time = Date.parse(first); time <= Date.parse(last); time += 86_400_000) {
-    const day = new Date(time).toISOString().slice(0, 10);
-    dailyPoints.push({ date: day, value: observedByDate.get(day) ?? null });
-  }
-  return (
-    <figure className="research-trend" aria-label={title}>
-      <div className="research-trend-body">
-        <div className="research-axis" aria-hidden="true"><span>{format(limit)}</span><span>0</span></div>
-        <div className="research-bars" role="list" aria-label={title}>
-          {dailyPoints.map(point => {
-            const label = dateLabel(point.date) + " · " + (point.value === null ? "No data" : format(point.value));
-            return <div className="research-column" key={point.date} role="listitem" aria-label={label}>
-              <span className="research-bar" title={label} style={{ height: ((point.value ?? 0) / limit) * 100 + "%" }} />
-            </div>;
-          })}
-        </div>
-      </div>
-      <figcaption><time dateTime={first}>{dateLabel(first)}</time>{last !== first && <time dateTime={last}>{dateLabel(last)}</time>}</figcaption>
-      <details className="research-chart-data">
-        <summary>View chart data</summary>
-        <table><caption className="research-visually-hidden">{title}</caption><thead><tr><th scope="col">Date</th><th scope="col">Value</th></tr></thead>
-          <tbody>{dailyPoints.map(point => <tr key={point.date}><td>{dateLabel(point.date)}</td><td>{format(point.value)}</td></tr>)}</tbody>
-        </table>
-      </details>
-    </figure>
-  );
 }
 
 function Opportunities({ data }: { data: DomainResearchReport["opportunities"] }) {
@@ -129,7 +89,7 @@ function SeoReport({ report }: { report: DomainResearchReport }) {
           </div>
         </div>
         <p className="research-note">Daily observations from Google Search Console.</p>
-        <Trend title={metric === "impressions" ? "Search impressions by day" : "Search clicks by day"} points={seo.trend.map(row => ({ date: row.date, value: row[metric] }))} />
+        <AnimatedTrend title={metric === "impressions" ? "Search impressions by day" : "Search clicks by day"} series={[{ label: metric === "impressions" ? "Impressions" : "Clicks", points: seo.trend.map(row => ({ date: row.date, value: row[metric] })) }]} />
       </section>
       <section className="research-card">
         <div className="research-card-head"><h3>Site health</h3></div>
@@ -149,20 +109,31 @@ const modelLabel = ({ provider, model }: ResearchAiModel) => model ? provider + 
 function AiReport({ report, refresh }: { report: DomainResearchReport; refresh: () => void }) {
   const { user } = useAuth();
   const [model, setModel] = useState("all");
+  const [competitorId, setCompetitorId] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const rows = report.ai.filter(row => model === "all" || modelLabel(row) === model);
   const checks = rows.reduce((total, item) => total + item.checks, 0);
   const mentions = rows.reduce((total, item) => total + item.mentions, 0);
   const citations = [...new Set(rows.flatMap(item => item.citedPages))];
-  const daily = new Map<string, { checks: number; mentions: number }>();
+  const compared = report.aiCompetitors.find(competitor => competitor.id === competitorId);
+  const daily = new Map<string, { checks: number; mentions: number; competitorMentions: number }>();
   for (const item of rows) for (const day of item.days) {
-    const total = daily.get(day.date) ?? { checks: 0, mentions: 0 };
+    const total = daily.get(day.date) ?? { checks: 0, mentions: 0, competitorMentions: 0 };
     total.checks += day.checks;
     total.mentions += day.mentions;
+    if (compared) total.competitorMentions += day.competitorMentions[compared.id] ?? 0;
     daily.set(day.date, total);
   }
-  const points = [...daily].sort(([a], [b]) => a.localeCompare(b)).map(([date, day]) => ({ date, value: day.mentions / day.checks }));
+  const series = [{
+    label: report.site.name,
+    points: [...daily].map(([date, day]) => ({ date, value: day.mentions / day.checks })),
+  }];
+  if (compared) series.push({
+    label: compared.name === report.site.name ? hostname(compared.domain) : compared.name,
+    points: [...daily].map(([date, day]) => ({ date, value: day.competitorMentions / day.checks })),
+  });
+
   const canRun = user?.role === "admin" || user?.role === "super_admin";
 
   async function run() {
@@ -191,7 +162,6 @@ function AiReport({ report, refresh }: { report: DomainResearchReport; refresh: 
     <Metrics items={[
       { label: "Prompt checks", value: count(checks) },
       { label: "Responses mentioning site", value: count(mentions) },
-      { label: "Mention rate", value: percent(checks ? mentions / checks : null) },
       { label: "Linked pages on site", value: count(citations.length) },
     ]} />
     <div className="research-grid research-grid-wide">
@@ -204,10 +174,17 @@ function AiReport({ report, refresh }: { report: DomainResearchReport; refresh: 
           </select>
         </div>
         <p className="research-note">Mention rate across up to 200 recent saved prompt responses in the selected date range.</p>
-        <Trend title="AI prompt mention rate by day" points={points} percentage />
+        {report.aiCompetitors.length > 0 && <label className="research-compare">
+          Compare with <select value={competitorId} onChange={event => setCompetitorId(event.target.value)}>
+            <option value="">Only this site</option>
+            {report.aiCompetitors.map(competitor => <option key={competitor.id} value={competitor.id}>{competitor.name}</option>)}
+          </select>
+        </label>}
+        <AnimatedTrend title="AI prompt mention rate by day" series={series} percent />
       </section>
       <section className="research-card">
         <div className="research-card-head"><h3>Prompt evidence</h3><span className="research-source">Zynx</span></div>
+        <MentionGauge rate={checks ? mentions / checks : null} />
         {error && <Alert variant="error">{error}</Alert>}
         {rows.length === 0 ? <p className="research-empty">Saved prompt results will appear here.</p> :
           <dl className="research-breakdown">{rows.map(row => <div key={modelLabel(row)}>

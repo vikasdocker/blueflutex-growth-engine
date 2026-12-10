@@ -1,0 +1,38 @@
+.animated-trend { min-width: 0; }
+.animated-trend-plot { position: relative; width: 100%; }
+.animated-trend-svg { display: block; width: 100%; height: auto; border-radius: 8px; }
+.animated-trend-axis line { stroke: #dce5e9; stroke-width: 1; }
+.animated-trend-axis text, .animated-trend-label { fill: #526570; font: 11px var(--font-sans); }
+.animated-trend-cursor { stroke: #667f89; stroke-width: 1; stroke-dasharray: 4 3; }
+.animated-trend-draw { stroke-dasharray: 1; animation: animated-trend-draw 750ms cubic-bezier(.22,.72,.29,1) both; }
+.animated-trend-appear { animation: animated-trend-appear 380ms 130ms ease-out both; }
+.animated-trend-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 3px; color: #465b65; font-size: 12px; }
+.animated-trend-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.animated-trend-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.animated-trend-empty { color: #526570; font-size: 14px; padding: 20px 0; }
+.animated-trend-data { margin-top: 10px; color: #526570; font-size: 13px; }
+.animated-trend-data summary { cursor: pointer; }
+.animated-trend-data td, .animated-trend-data th { padding: 8px 10px; }
+.animated-trend-tooltip {
+  position: absolute; z-index: 1; top: 4px; min-width: 154px; max-width: min(220px, 100%);
+  transform: translateX(-50%); background: #142b36; color: #fff; padding: 8px 10px; border-radius: 8px;
+  pointer-events: none; box-shadow: 0 4px 16px #142b3630; font-size: 12px;
+}
+.animated-trend-tooltip div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.animated-trend-tooltip span { overflow-wrap: anywhere; }
+.animated-trend-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mention-gauge { display: grid; justify-items: center; margin: 10px auto 14px; color: #526570; font-size: 13px; }
+.mention-gauge svg { width: min(142px, 100%); }
+.mention-gauge-value { fill: #142b36; font: 700 25px var(--font-sans); }
+.mention-gauge-fill { animation: animated-trend-draw 850ms cubic-bezier(.22,.72,.29,1) both; }
+@keyframes animated-trend-draw { from { stroke-dashoffset: 1; } }
+@keyframes animated-trend-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .animated-trend-draw, .animated-trend-appear, .mention-gauge-fill { animation: none; }
+}
+.analytics-trend-filters {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 12px; margin-bottom: 18px;
+}
+.analytics-trend-filters label { min-width: 0; display: grid; gap: 5px; color: #526570; font-size: 13px; }
+.analytics-trend-loading { display: flex; align-items: center; gap: 10px; padding: 20px 0; color: #526570; font-size: 14px; }

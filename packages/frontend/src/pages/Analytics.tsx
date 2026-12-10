@@ -2,8 +2,9 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
+import { AnalyticsTrends } from "../components/AnalyticsTrends";
 import {
-  Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable, Badge, MetricCard,
+  Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable,
 } from "../components/ui";
 import { get, post } from "../lib/api";
 
@@ -14,6 +15,7 @@ export default function Analytics() {
   const [snapshots, setSnapshots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [trendRefresh, setTrendRefresh] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
@@ -29,6 +31,7 @@ export default function Analytics() {
       const errs = (r.errors||[]).length;
       setSyncMsg(`Sync complete. GSC sites: ${(r.gsc||[]).length}, GA4 sites: ${(r.ga4||[]).length}, errors: ${errs}.`);
       await load();
+      setTrendRefresh(value => value + 1);
     } catch(e:any) { setError(e.message); } finally { setSyncing(false); }
   }
   async function load() {
@@ -62,7 +65,7 @@ export default function Analytics() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--space-5)" }}>
         <div>
           <h1>Analytics</h1>
-          <p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Search Console, Analytics, and Bing Webmaster integration status.</p>
+          <p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Review daily performance, historical snapshots, and integration status.</p>
         </div>
       </div>
 
@@ -92,6 +95,8 @@ export default function Analytics() {
           </div>
         </CardBody>
       </Card>
+
+      <AnalyticsTrends refreshKey={trendRefresh} />
 
       <Card>
         <CardBody>
