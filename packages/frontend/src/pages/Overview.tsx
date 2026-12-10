@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
+import { OverviewSearchShare } from "../components/OverviewSearchShare";
 import { Card, CardBody, CardHeader, MetricCard, EmptyState, Alert, Button, Spinner, DataTable, Badge } from "../components/ui";
 import { get } from "../lib/api";
 export default function Overview() {
@@ -37,6 +38,7 @@ export default function Overview() {
         <h1>Overview</h1>
         <p style={{ color: "var(--color-text-secondary)", marginTop: "var(--space-1)" }}>Real aggregated performance/status across managed websites (no fake metrics).</p>
       </div>
+      <OverviewSearchShare data={summary?.searchShare} />
       <div className="metrics-grid">
         <MetricCard label="Managed websites" value={stats?.websites ?? 0} />
         <MetricCard label="Keywords" value={summary?.totals?.keywords ?? 0} />
