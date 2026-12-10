@@ -29,6 +29,7 @@ import { internalLinkRoutes } from "./routes/internal-links";
 import { contentBriefRoutes } from "./routes/content-brief";
 import { indexingRoutes } from "./routes/indexing";
 import { distributionRoutes } from "./routes/distribution";
+import { overviewRoutes } from "./routes/overview";
 import googleAuthRoutes from "./routes/google-auth";
 import syncRoutes from "./routes/sync";
 import { AppEnv } from "./types";
@@ -82,6 +83,7 @@ app.route("/api/internal-links", internalLinkRoutes);
 app.route("/api/content-brief", contentBriefRoutes);
 app.route("/api/indexing", indexingRoutes);
 app.route("/api/distribution", distributionRoutes);
+app.route("/api/overview", overviewRoutes);
 app.notFound(async (c) => {
   const path = new URL(c.req.url).pathname;
   if (path.startsWith("/api") || path.startsWith("/auth") || path.startsWith("/health")) {
