@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { LayoutDashboard, Home, Calculator, FileText, ClipboardList, BarChart3, Activity, Settings, LogOut, Menu, X, Search } from "lucide-react";
 import { Button } from "./ui";
 import { getSession, logout, SessionUser } from "../lib/auth";
@@ -42,6 +42,7 @@ interface LayoutProps { children: ReactNode; }
 export function Layout({ children }: LayoutProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const onLogout = async () => { await logout(); navigate("/login", { replace: true }); };
@@ -89,7 +90,7 @@ export function Layout({ children }: LayoutProps) {
           <div className="header-spacer" />
           <span className="small header-date">{new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
         </header>
-        <main className="main"><div className="content">{children}</div></main>
+        <main className="main"><div className="content page-enter" key={location.pathname}>{children}</div></main>
       </div>
     </div>
   );

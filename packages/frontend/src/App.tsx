@@ -15,7 +15,7 @@ const Settings = React.lazy(() => import("./pages/Settings"));
 const Competitors = React.lazy(() => import("./pages/Competitors"));
 
 function RouteFallback() {
-  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#6e6e73" }}>Loading…</div>;
+  return <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f7f7f8" }}><div className="spinner" aria-label="Loading" /></div>;
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {

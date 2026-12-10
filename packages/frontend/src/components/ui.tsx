@@ -39,4 +39,4 @@ export function DataTable({ columns, data, rowKey = "id", renderCell }: DataTabl
 }
 export interface AlertProps { children?: React.ReactNode; variant?: "info"|"error"|"success"; style?: React.CSSProperties; }
 export function Alert({ children, variant = "info", style }: AlertProps) { const m = { info:"alert-info", error:"alert-error", success:"alert-success" }; return <div className={`alert ${m[variant]}`} style={style}>{children}</div>; }
-export function Spinner() { return <div style={{ width:24, height:24, border:"2px solid var(--color-border)", borderTopColor:"var(--color-primary)", borderRadius:"50%", animation:"spin 0.8s linear infinite" }} />; }
+export function Spinner() { return <div className="spinner" aria-label="Loading" />; }
