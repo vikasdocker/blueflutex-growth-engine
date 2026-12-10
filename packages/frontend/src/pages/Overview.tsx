@@ -77,7 +77,7 @@ export default function Overview() {
           </div>
         </CardBody></Card>
       </div>
-      <div style={{ marginTop: "var(--space-6)" }}><Button variant="secondary" onClick={() => navigate("/websites")}>Manage Websites</Button></div>
+      <div style={{ marginTop: "var(--space-6)" }}><div className="btn-group"><Button onClick={() => navigate("/domain-research")}>Research a Domain</Button><Button variant="secondary" onClick={() => navigate("/websites")}>Manage Websites</Button></div></div>
     </>
   );
 }
