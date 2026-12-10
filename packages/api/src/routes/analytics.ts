@@ -17,9 +17,20 @@ analyticsRoutes.get("/:id", uuidParam, async (c) => {
   if (!r) return c.json({ error:"not_found", message:"Snapshot not found" }, 404);
   return c.json(r);
 });
+const TrendDays = z.coerce.number().int().min(1).max(90);
 analyticsRoutes.get("/website/:websiteId", async (c) => {
-  const { DB } = c.env; const rows = await DB.prepare("SELECT * FROM analytics_snapshots WHERE website_id=? ORDER BY date DESC LIMIT 100").bind(c.req.param("websiteId")).all();
-  return c.json({ items: rows.results, total: rows.results.length, page: 1, pageSize: rows.results.length });
+  const { DB } = c.env;
+  const websiteId = c.req.param("websiteId");
+  const days = c.req.query("days");
+  if (days === undefined) {
+    const { results } = await DB.prepare("SELECT * FROM analytics_snapshots WHERE website_id=? ORDER BY date DESC LIMIT 100").bind(websiteId).all();
+    return c.json({ items: results, total: results.length, page: 1, pageSize: results.length });
+  }
+  const range = TrendDays.safeParse(days);
+  if (!range.success) return c.json({ error: "validation_error", message: "Choose a date range between 1 and 90 days." }, 400);
+  const { results } = await DB.prepare("SELECT * FROM analytics_snapshots WHERE website_id=? AND date BETWEEN date('now',?) AND date('now') ORDER BY date,source")
+    .bind(websiteId, "-" + (range.data - 1) + " days").all();
+  return c.json({ items: results, total: results.length, page: 1, pageSize: results.length });
 });
 analyticsRoutes.post("/", async (c) => {
   let body: any; try { body = await c.req.json(); } catch { return c.json({ error:"invalid_json" }, 400); }

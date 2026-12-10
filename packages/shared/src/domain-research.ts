@@ -16,6 +16,7 @@ export interface ResearchAiDay {
   date: string;
   checks: number;
   mentions: number;
+  competitorMentions: Record<string, number>;
 }
 
 export interface ResearchAiModel {
@@ -41,6 +42,7 @@ export interface DomainResearchReport {
     trend: { date: string; clicks: number | null; impressions: number | null }[];
   };
   ai: ResearchAiModel[];
+  aiCompetitors: ResearchSite[];
   opportunities: {
     missing: ResearchOpportunity[];
     weak: ResearchOpportunity[];
