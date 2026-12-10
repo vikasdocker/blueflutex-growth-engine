@@ -16,7 +16,7 @@
 ## Partially implemented
 - **Analytics (Phase 10 partial)**: GSC/GA4 real pull+storage+status done; no Bing integration; no query/page/country/device breakdown UI; no trends/charts; no scheduled auto-sync job yet.
 - **SEO/Keywords/Content/Automation**: CRUD + UI surfaces exist; no real crawler, keyword research, AI generation, publishing, or job execution engine.
-- **Integrations**: GSC/GA4 OAuth working; GitHub/Bing not connected. Plainly/Compressed repo URLs not configured; CalcSpace repo configured.
+- **Integrations**: GSC/GA4 OAuth working; GitHub token configured and publish verified for CalcSpace/Plainly/Compressed. Bing/IndexNow optional (no key configured).
 
 ## Missing / pending (by master prompt)
 - **Phase 3 residual verification**: automated Playwright browser tests (desktop/tablet/mobile) not added; manual/DOM smoke checks done.
@@ -44,7 +44,7 @@
 - **GA4**: connected, Data API enabled, real sync working (0 rows currently returned by API).
 - **Bing**: not connected.
 - **GitHub publishing**: not connected.
-- **AI provider**: not configured (by design; no fake output).
+- **AI provider**: Zynx configured and used for real draft generation (no fake metrics).
 
 ## Next actions (priority)
 1. Phase 4 slice: real bounded crawler (robots+sitemap+page fetch/extract) storing issues/audits per website; UI trigger + results.
@@ -62,15 +62,15 @@
 - Phase 10/12 (partial): automation jobs support `google_sync`, `seo_audit`, `keyword_discover`, `competitor_crawl`; manual run endpoint + Cloudflare cron trigger deployed. Automation UI can create/run jobs.
 
 ## Blockers / prerequisites
-- Publishing: needs GitHub token (secret or encrypted integration) and correct repo/branch for Plainly/Compressed (CalcSpace repo configured).
-- GSC service-account access not granted; OAuth flow works.
-- Bing/other AI providers not configured (Zynx configured).
+- Bing/IndexNow: optional; only works if real `INDEXNOW_KEY` or Bing integration config is provided (endpoint now exists; otherwise reported not configured).
+- GSC service-account JSON is not the active auth path; OAuth is the working flow.
+- GA4/GSC can legitimately return 0 rows for a window; dashboard stores no fake data.
 - No Playwright browser in environment; verification via API/curl/D1.
 
 ## Next recommended slice
-1. Configure GitHub token for CalcSpace and run one real publish end-to-end (verify commit/file URL), then extend to other sites when repo access is configured.
-2. Add internal-link suggestions + content brief optimization using real crawled pages/keywords (no AI required first).
-3. Add retry/backoff metadata and job-type-specific schedules/guards; keep within Worker limits.
+1. Add optional IndexNow key/config in Settings when available, then submit published URLs.
+2. Add per-site publish target rules (path/template) and better publish history UI.
+3. Add safe scheduled presets auto-run observability (run summaries/alerts) without fake notifications.
 
 ## 2026-12-09 follow-up (deployed & verified)
 - Publishing (Phase 9/11 bridge): real GitHub publish endpoint/check + Settings token/readiness UI + Content publish action. `GITHUB_TOKEN` configured in Worker. Verified real publish commits:
@@ -80,4 +80,4 @@
 - Repos/branches configured in D1 for all 3 sites (CalcSpace/Plainly/Compressed).
 - Internal links (Phase 8 support): deterministic `POST /api/internal-links/suggest` + Content UI section; uses real crawled pages + real keywords/docs (no AI/fake metrics). Verified prod 200.
 - Automation (Phase 12): supports `google_sync`, `seo_audit`, `keyword_discover`, `competitor_crawl`; UI can create/run jobs; cron trigger deployed.
-- Remaining blockers: no Bing integration; no GA4 property data rows for window in some cases (handled as no-fake-data); GSC service-account flow not used (OAuth works); Compressed had 0 GSC query rows so draft used real homepage metadata.
+- Remaining blockers: Bing/IndexNow key not configured (optional; endpoint implemented and reports not_configured). GA4/GSC may return 0 rows for a window (handled as no-fake-data). GSC service-account JSON not used as active auth (OAuth works).
