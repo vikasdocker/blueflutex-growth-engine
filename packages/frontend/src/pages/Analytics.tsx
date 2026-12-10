@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
 import { AnalyticsTrends } from "../components/AnalyticsTrends";
+import { OverviewSearchShare, type WebsiteSearchShare } from "../components/OverviewSearchShare";
 import {
   Card, CardBody, CardHeader, Button, Alert, EmptyState, Spinner, DataTable,
 } from "../components/ui";
@@ -13,6 +14,7 @@ export default function Analytics() {
   const navigate = useNavigate();
   const [integrations, setIntegrations] = useState<any[]>([]);
   const [snapshots, setSnapshots] = useState<any[]>([]);
+  const [searchShare, setSearchShare] = useState<WebsiteSearchShare>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [trendRefresh, setTrendRefresh] = useState(0);
@@ -36,12 +38,14 @@ export default function Analytics() {
   }
   async function load() {
     try {
-      const [intData, snapData] = await Promise.all([
+      const [intData, snapData, shareData] = await Promise.all([
         get<{ items: any[] }>("/api/integrations?pageSize=100"),
         get<{ items: any[] }>("/api/analytics?pageSize=100"),
+        get<WebsiteSearchShare>("/api/overview/search-share").catch(() => undefined),
       ]);
       setIntegrations(intData.items ?? []);
       setSnapshots(snapData.items ?? []);
+      setSearchShare(shareData);
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
   }
@@ -72,6 +76,8 @@ export default function Analytics() {
       <div style={{ marginBottom: "var(--space-4)" }}><Button variant="secondary" onClick={runSync} disabled={syncing}>{syncing ? "Syncing..." : "Run Google sync now"}</Button></div>
       {syncMsg && <Alert variant="success">{syncMsg}</Alert>}
       {error && <Alert variant="error">{error}</Alert>}
+
+      <OverviewSearchShare data={searchShare} />
 
       <Card>
         <CardBody>

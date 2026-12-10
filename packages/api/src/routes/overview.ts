@@ -3,6 +3,23 @@ import { AppEnv } from "../types";
 
 export const overviewRoutes = new Hono<AppEnv>();
 
+const searchShareDays = 28;
+
+async function readSearchShare(db: AppEnv["Bindings"]["DB"]) {
+  const { results } = await db.prepare(`
+    SELECT w.id, w.name, SUM(a.impressions) AS impressions, SUM(a.clicks) AS clicks
+    FROM websites w
+    LEFT JOIN analytics_snapshots a ON a.website_id = w.id
+      AND a.source = 'gsc' AND a.date BETWEEN date('now', ?) AND date('now')
+    GROUP BY w.id, w.name
+    ORDER BY w.name, w.id
+  `).bind("-" + (searchShareDays - 1) + " days")
+    .all<{ id: string; name: string; impressions: number | null; clicks: number | null }>();
+  return { days: searchShareDays, sites: results };
+}
+
+overviewRoutes.get("/search-share", async (c) => c.json(await readSearchShare(c.env.DB)));
+
 overviewRoutes.get("/summary", async (c) => {
   const { DB } = c.env;
   const [sites, keywords, docs, issues, jobs, lastSync, lastAudit, searchShare] = await Promise.all([
@@ -13,7 +30,7 @@ overviewRoutes.get("/summary", async (c) => {
     DB.prepare("SELECT COUNT(*) as n FROM automation_jobs WHERE enabled=1").first<any>(),
     DB.prepare("SELECT timestamp FROM activity_logs WHERE action='google.sync' OR target='google_sync' ORDER BY timestamp DESC LIMIT 1").first<any>(),
     DB.prepare("SELECT detected_at FROM seo_audits ORDER BY detected_at DESC LIMIT 1").first<any>(),
-    DB.prepare("SELECT w.id,w.name,SUM(a.impressions) AS impressions,SUM(a.clicks) AS clicks FROM websites w LEFT JOIN analytics_snapshots a ON a.website_id=w.id AND a.source='gsc' AND a.date BETWEEN date('now','-27 days') AND date('now') GROUP BY w.id,w.name ORDER BY w.name,w.id").all<{ id: string; name: string; impressions: number | null; clicks: number | null }>(),
+    readSearchShare(DB),
   ]);
   const latest = await DB.prepare("SELECT * FROM analytics_snapshots ORDER BY date DESC LIMIT 1").first<any>();
   const perSite = await DB.prepare(`
@@ -33,7 +50,7 @@ overviewRoutes.get("/summary", async (c) => {
       enabled_jobs: Number(jobs?.n || 0),
     },
     latestAnalytics: latest || null,
-    searchShare: { days: 28, sites: searchShare.results },
+    searchShare,
     latest: {
       last_google_sync_at: lastSync?.timestamp || null,
       last_seo_audit_at: lastAudit?.detected_at || null,

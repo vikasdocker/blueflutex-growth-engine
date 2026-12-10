@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../components/Layout";
+import { AnimatedDonut } from "../components/AnimatedDonut";
 import { Card, CardBody, CardHeader, Button, Alert, Spinner, DataTable, Badge } from "../components/ui";
-import { get, post } from "../lib/api";
+import { apiJson, get, post } from "../lib/api";
+
+const positionLabels = [
+  { id: "top3", name: "1 to 3" },
+  { id: "top10", name: "Above 3 to 10" },
+  { id: "top20", name: "Above 10 to 20" },
+  { id: "beyond20", name: "Above 20" },
+  { id: "unreported", name: "Unreported" },
+];
 
 export default function Insights() {
   const { user } = useAuth();
@@ -22,15 +31,35 @@ export default function Insights() {
   const [aiRows, setAiRows] = useState<any[]>([]);
   const [market, setMarket] = useState<any>(null);
   const [gap, setGap] = useState<any>(null);
+  const [positions, setPositions] = useState<{ websiteId: string; counts?: Record<string, number> }>();
 
   useEffect(() => { if (!user) { navigate("/login"); return; } (async()=>{ try { const w = await get<{items:any[]}>("/api/websites?pageSize=50"); const ws=w.items||[]; setSites(ws); if(ws[0]) setWebsiteId(ws[0].id); } catch(e:any){ setError(e.message); } finally { setLoading(false); } })(); }, [user, navigate]);
   async function loadSiteData(id:string) { if(!id) return; try { const [t,s,a] = await Promise.all([get<any>('/api/rank/targets/'+id).catch(()=>({items:[]})), get<any>('/api/rank/snapshots/'+id).catch(()=>({items:[]})), get<any>('/api/ai-visibility/'+id).catch(()=>({items:[]}))]); setRanks(t.items||[]); setRankRows(s.items||[]); setAiRows(a.items||[]); } catch {} }
   useEffect(()=>{ if(websiteId) loadSiteData(websiteId); }, [websiteId]);
+  useEffect(() => {
+    if (!websiteId) return;
+    const request = new AbortController();
+    setPositions(undefined);
+    apiJson<{ countsByPosition: Record<string, number> }>("/api/insights/search-positions/" + encodeURIComponent(websiteId), { signal: request.signal })
+      .then(({ countsByPosition }) => {
+        if (!request.signal.aborted) setPositions({ websiteId, counts: countsByPosition });
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setPositions({ websiteId });
+      });
+    return () => request.abort();
+  }, [websiteId]);
+
   const run = async (name:string, fn:()=>Promise<void>) => { setBusy(name); setError(null); setMsg(null); try { await fn(); } catch(e:any){ setError(e.message); } finally { setBusy(""); } };
   const fmt = (v:any,n=2) => v==null?"":Number(v).toFixed(n);
 
   if (!user) return null;
   if (loading) return <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:"40vh"}}><Spinner /></div>;
+  const currentPositions = positions?.websiteId === websiteId ? positions : undefined;
+  const positionMessage = !websiteId ? "Select a website to see its imported Search Console queries."
+    : !currentPositions ? "Loading search positions…"
+    : !currentPositions.counts ? "Search positions could not be loaded."
+    : undefined;
   return (<>
     <div style={{ display:"flex", justifyContent:"space-between", gap:12, flexWrap:"wrap", marginBottom:20 }}>
       <div><h1>Growth Insights</h1><p style={{color:"var(--color-text-secondary)", marginTop:4}}>Real GSC/GA4 insights, GSC-based rank tracking, content reports, and AI visibility checks. No fake data.</p></div>
@@ -39,6 +68,15 @@ export default function Insights() {
       </select>
     </div>
     {error && <Alert variant="error">{error}</Alert>}{msg && <Alert variant="success">{msg}</Alert>}
+
+    <AnimatedDonut
+      key={websiteId}
+      title="Search queries by position"
+      description="Average Google Search Console positions from the selected website’s saved queries"
+      totalLabel="Imported queries"
+      segments={positionLabels.map(label => ({ ...label, value: currentPositions?.counts?.[label.id] ?? 0 }))}
+      message={positionMessage}
+    />
 
     <Card><CardBody><CardHeader title="Keyword & page opportunities (Google Search Console, real)" />
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>

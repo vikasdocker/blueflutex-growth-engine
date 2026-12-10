@@ -21,6 +21,22 @@ async function getGscSiteUrl(DB:any, env:any, site:any){
 }
 function daysAgoIso(n:number){ return new Date(Date.now()-n*24*60*60*1000).toISOString().slice(0,10); }
 
+insightsRoutes.get("/search-positions/:websiteId", async (c) => {
+  const websiteId = z.string().min(1).max(100).safeParse(c.req.param("websiteId"));
+  if (!websiteId.success) return c.json({ error: "Invalid website ID" }, 400);
+  const countsByPosition = await c.env.DB.prepare(`
+    SELECT
+      COUNT(CASE WHEN position BETWEEN 1 AND 3 THEN 1 END) AS top3,
+      COUNT(CASE WHEN position > 3 AND position <= 10 THEN 1 END) AS top10,
+      COUNT(CASE WHEN position > 10 AND position <= 20 THEN 1 END) AS top20,
+      COUNT(CASE WHEN position > 20 THEN 1 END) AS beyond20,
+      COUNT(CASE WHEN position IS NULL OR position < 1 THEN 1 END) AS unreported
+    FROM keywords
+    WHERE website_id = ? AND source = 'gsc'
+  `).bind(websiteId.data).first<Record<string, number>>();
+  return c.json({ countsByPosition });
+});
+
 insightsRoutes.post("/gsc-pages", async (c) => {
   let body:any; try{ body=await c.req.json(); } catch { return c.json({error:"invalid_json"},400); }
   const p = Body.safeParse(body); if(!p.success) return c.json({error:"validation_error", issues:p.error.flatten().fieldErrors},400);
