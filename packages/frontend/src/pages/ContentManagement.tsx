@@ -82,6 +82,16 @@ export default function ContentManagement() {
       await load();
     } catch (e: any) { setError(e.message); }
   }
+  async function distPack(doc:any) {
+    setError(null); setMsg(null);
+    try {
+      const r:any = await get('/api/distribution/pack/' + doc.id);
+      const text = ['LinkedIn:', r.pack.linkedin, '', 'X:', r.pack.x, '', 'Newsletter subject: ' + (r.pack.newsletter?.subject || '')].join(String.fromCharCode(10));
+      try { await navigator.clipboard?.writeText(text); } catch {}
+      setMsg('Distribution pack ready (copied to clipboard when allowed).');
+      console.log('distribution-pack', r);
+    } catch(e:any){ setError(e.message); }
+  }
   async function suggestLinks() {
     if (!linkSite) return; setError(null); setMsg(null);
     try { const r:any = await post('/api/internal-links/suggest', { website_id: linkSite, max_pages: 6 }); setLinks(r); setMsg('Internal link suggestions ready.'); }
@@ -128,7 +138,7 @@ export default function ContentManagement() {
           ]} data={docs} renderCell={(value: any, col: string, row: any) => {
             if (col === "status") return <Badge variant={value === "published" ? "success" : value === "draft" ? "neutral" : "info"}>{String(value)}</Badge>;
             if (col === "quality_score") return value == null ? <span style={{color:"var(--color-text-tertiary)"}}>Not checked</span> : <Badge variant={Number(value)>=80?"success":Number(value)>=50?"warning":"error"}>{String(value)}/100</Badge>;
-            if (col === "actions") return <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Button variant="ghost" size="sm" onClick={() => qualityCheck(row)}>Quality check</Button><Button variant="secondary" size="sm" onClick={() => publishToGithub(row)}>Publish to GitHub</Button></div>;
+            if (col === "actions") return <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Button variant="ghost" size="sm" onClick={() => qualityCheck(row)}>Quality check</Button><Button variant="secondary" size="sm" onClick={() => publishToGithub(row)}>Publish to GitHub</Button><Button variant="ghost" size="sm" onClick={() => distPack(row)}>Distribution pack</Button></div>;
             return <span style={{fontSize:12}}>{String(value ?? "")}</span>;
           }} />
         )}
