@@ -31,10 +31,11 @@ export default function Insights() {
   const [aiRows, setAiRows] = useState<any[]>([]);
   const [market, setMarket] = useState<any>(null);
   const [gap, setGap] = useState<any>(null);
+  const [webgap, setWebgap] = useState<any>(null);
   const [positions, setPositions] = useState<{ websiteId: string; counts?: Record<string, number> }>();
 
   useEffect(() => { if (!user) { navigate("/login"); return; } (async()=>{ try { const w = await get<{items:any[]}>("/api/websites?pageSize=50"); const ws=w.items||[]; setSites(ws); if(ws[0]) setWebsiteId(ws[0].id); } catch(e:any){ setError(e.message); } finally { setLoading(false); } })(); }, [user, navigate]);
-  async function loadSiteData(id:string) { if(!id) return; try { const [t,s,a] = await Promise.all([get<any>('/api/rank/targets/'+id).catch(()=>({items:[]})), get<any>('/api/rank/snapshots/'+id).catch(()=>({items:[]})), get<any>('/api/ai-visibility/'+id).catch(()=>({items:[]}))]); setRanks(t.items||[]); setRankRows(s.items||[]); setAiRows(a.items||[]); } catch {} }
+  async function loadSiteData(id:string) { if(!id) return; try { const [t,s,a,g] = await Promise.all([get<any>('/api/rank/targets/'+id).catch(()=>({items:[]})), get<any>('/api/rank/snapshots/'+id).catch(()=>({items:[]})), get<any>('/api/ai-visibility/'+id).catch(()=>({items:[]})), get<any>('/api/backlinks/gap/'+encodeURIComponent(id)).catch(()=>null)]); setRanks(t.items||[]); setRankRows(s.items||[]); setAiRows(a.items||[]); setWebgap(g); } catch {} }
   useEffect(()=>{ if(websiteId) loadSiteData(websiteId); }, [websiteId]);
   useEffect(() => {
     if (!websiteId) return;
@@ -142,6 +143,15 @@ export default function Insights() {
       {gap && <div className="table-wrapper"><DataTable columns={[{key:"competitor",label:"Competitor"},{key:"pages_checked",label:"Pages checked"},{key:"pages_linking_to_target",label:"Pages linking to you"},{key:"gap_candidate",label:"Gap candidate"}]} data={(gap.rows||[]).map((r:any)=>({ competitor:(r.competitor?.name||'')+' ('+(r.competitor?.host||'')+')', pages_checked:r.pages_checked, pages_linking_to_target:r.pages_linking_to_target, gap_candidate:r.gap_candidate?'Yes (no link observed in sample)':'No / link observed' }))} renderCell={(v:any,c:string)=> c==='gap_candidate'? <Badge variant={String(v).startsWith('Yes')?'warning':'success'}>{String(v)}</Badge> : <span style={{fontSize:12}}>{String(v??'')}</span>} /></div>}
       {gap && <div style={{marginTop:10}}>{(gap.rows||[]).map((r:any)=> <div key={r.competitor?.id||r.competitor?.host} style={{fontSize:11, marginBottom:8}}><strong>{r.competitor?.name}</strong>: {(r.checks||[]).map((x:any)=>(x.page_url||'')+' ['+(x.status||'err')+'] '+(x.links_to_target_domain?'links-to-you':'no-link-observed')).join(' | ')}</div>)}</div>}
       {gap && <div style={{marginTop:8,fontSize:11,color:"var(--color-text-secondary)"}}>{(gap.notes||[]).slice(1).join(' ')}</div>}
+      <div style={{marginTop:16,borderTop:"1px solid var(--color-border)",paddingTop:12}}>
+        <div style={{fontWeight:600,marginBottom:6}}>Common Crawl web-graph gap (offline import, open data)</div>
+        {webgap && webgap.items?.length ? (<>
+          <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>Source: {webgap.source?.provider || 'Common Crawl web graph'} {webgap.source?.config?.source_date ? '('+webgap.source?.config.source_date+')' : ''}. Imported rows: {webgap.source?.config?.rows ?? webgap.items?.[0]?.total_referring_domains ?? ''}. {webgap.note}</div>
+          <div className="table-wrapper"><DataTable columns={[{key:"competitor_domain",label:"Competitor domain"},{key:"total_referring_domains",label:"Referring domains (graph)"},{key:"gap_candidates",label:"Gap candidates"}]} data={webgap.items||[]} renderCell={(v:any)=> <span style={{fontSize:12}}>{String(v??"")}</span>} /></div>
+          <div style={{marginTop:8,fontSize:11,color:"var(--color-text-secondary)"}}>Top referring domains linking to competitor (gap candidates = no observed link to target in this snapshot):</div>
+          <div className="table-wrapper"><DataTable columns={[{key:"from_domain",label:"Linking domain"},{key:"num_hosts",label:"Host count"},{key:"links_to_target",label:"Links to target (graph)"}]} data={(webgap.items?.[0]?.top||[]).slice(0,20)} renderCell={(v:any)=> <span style={{fontSize:12}}>{String(v??"")}</span>} /></div>
+        </>) : <div style={{fontSize:12,color:"var(--color-text-secondary)"}}>No web-graph import yet. Offline pipeline (Oracle VM + Common Crawl domain graph) can import real referring-domain gap rows with provider/date.</div>}
+      </div>
     </CardBody></Card>
   </>);
 }
