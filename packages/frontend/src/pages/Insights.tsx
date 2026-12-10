@@ -20,6 +20,8 @@ export default function Insights() {
   const [newTerm, setNewTerm] = useState("");
   const [report, setReport] = useState<any>(null);
   const [aiRows, setAiRows] = useState<any[]>([]);
+  const [market, setMarket] = useState<any>(null);
+  const [gap, setGap] = useState<any>(null);
 
   useEffect(() => { if (!user) { navigate("/login"); return; } (async()=>{ try { const w = await get<{items:any[]}>("/api/websites?pageSize=50"); const ws=w.items||[]; setSites(ws); if(ws[0]) setWebsiteId(ws[0].id); } catch(e:any){ setError(e.message); } finally { setLoading(false); } })(); }, [user, navigate]);
   async function loadSiteData(id:string) { if(!id) return; try { const [t,s,a] = await Promise.all([get<any>('/api/rank/targets/'+id).catch(()=>({items:[]})), get<any>('/api/rank/snapshots/'+id).catch(()=>({items:[]})), get<any>('/api/ai-visibility/'+id).catch(()=>({items:[]}))]); setRanks(t.items||[]); setRankRows(s.items||[]); setAiRows(a.items||[]); } catch {} }
@@ -82,9 +84,26 @@ export default function Insights() {
     </CardBody></Card>
 
     <div style={{height:16}} />
-    <Card><CardBody><CardHeader title="Backlink / Traffic & Market data (honest status)" />
-      <Alert variant="info">No licensed backlink/traffic provider is connected. Competitor traffic estimates and backlink gap require a licensed dataset (provider API). When connected, reports must show provider name and data date. No estimated/fake values are shown now.</Alert>
-      <div style={{marginTop:10,fontSize:12,color:"var(--color-text-secondary)"}}>Next step: add provider adapter + stored credentials/config, then import snapshots with provider+date metadata. Social posting remains manual via Distribution Pack; Ads/Local/PR modules require real accounts/campaigns before activation.</div>
+    <Card><CardBody><CardHeader title="Traffic & market signals (open data, real)" />
+      <p style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:10}}>Uses open data providers (Tranco rank + Common Crawl index presence). Real proxy signals with provider+date — not paid traffic estimates.</p>
+      <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
+        <Button variant="secondary" onClick={()=>run("market", async()=>{ const r:any=await post('/api/market/open-data',{website_id:websiteId}); setMarket(r); setMsg('Open market data loaded (Tranco/Common Crawl).'); })} disabled={!websiteId||busy==="market"}>{busy==="market"?"Loading...":"Load open market data"}</Button>
+      </div>
+      {market && <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>Fetched {market.fetched_at}. Providers: {(market.providers||[]).map((p:any)=>p.name + (p.data_date? ' ('+p.data_date+')':'') + (p.collection? ' ['+p.collection+']':'')).join(', ')}. {(market.notes||[])[0]}</div>}
+      {market && <div className="table-wrapper"><DataTable columns={[{key:"name",label:"Site"},{key:"host",label:"Host"},{key:"tranco",label:"Tranco rank (latest)"},{key:"common_crawl",label:"Common Crawl URLs (index est.)"},{key:"note",label:"Signal type"}]} data={(market.rows||[]).map((r:any)=>({ name:r.name, host:r.host, tranco: r.tranco?.ok ? ('#'+r.tranco.latest_rank + (r.tranco.rank_delta_30d!=null ? (' (30d delta '+(r.tranco.rank_delta_30d>0?'+':'')+r.tranco.rank_delta_30d+')') : '')) : (r.tranco?.error||'n/a'), common_crawl: r.common_crawl?.ok ? (r.common_crawl.estimated_captured_urls!=null ? Number(r.common_crawl.estimated_captured_urls).toLocaleString() : 'n/a') : (r.common_crawl?.error||'n/a'), note: r.type==='site'?'Your site (proxy)':'Competitor (proxy)' }))} renderCell={(v:any)=> <span style={{fontSize:12}}>{String(v??'')}</span>} /></div>}
+      {market && <div style={{marginTop:8,fontSize:11,color:"var(--color-text-secondary)"}}>{(market.notes||[]).slice(1).join(' ')}</div>}
+    </CardBody></Card>
+
+    <div style={{height:16}} />
+    <Card><CardBody><CardHeader title="Backlink gap (sampled open crawl check, real evidence)" />
+      <p style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:10}}>Samples crawled competitor pages and checks whether they link to your domain. Real evidence with URLs; not a full backlink index.</p>
+      <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
+        <Button variant="secondary" onClick={()=>run("gap", async()=>{ const r:any=await post('/api/backlinks/gap-sample',{website_id:websiteId, max_competitors:3, max_pages_per_competitor:3}); setGap(r); setMsg('Backlink gap sample completed.'); })} disabled={!websiteId||busy==="gap"}>{busy==="gap"?"Checking...":"Run backlink gap sample"}</Button>
+      </div>
+      {gap && <div style={{fontSize:12,color:"var(--color-text-secondary)",marginBottom:8}}>Fetched {gap.fetched_at}. Method: {gap.method?.name}. {(gap.notes||[])[0]}</div>}
+      {gap && <div className="table-wrapper"><DataTable columns={[{key:"competitor",label:"Competitor"},{key:"pages_checked",label:"Pages checked"},{key:"pages_linking_to_target",label:"Pages linking to you"},{key:"gap_candidate",label:"Gap candidate"}]} data={(gap.rows||[]).map((r:any)=>({ competitor:(r.competitor?.name||'')+' ('+(r.competitor?.host||'')+')', pages_checked:r.pages_checked, pages_linking_to_target:r.pages_linking_to_target, gap_candidate:r.gap_candidate?'Yes (no link observed in sample)':'No / link observed' }))} renderCell={(v:any,c:string)=> c==='gap_candidate'? <Badge variant={String(v).startsWith('Yes')?'warning':'success'}>{String(v)}</Badge> : <span style={{fontSize:12}}>{String(v??'')}</span>} /></div>}
+      {gap && <div style={{marginTop:10}}>{(gap.rows||[]).map((r:any)=> <div key={r.competitor?.id||r.competitor?.host} style={{fontSize:11, marginBottom:8}}><strong>{r.competitor?.name}</strong>: {(r.checks||[]).map((x:any)=>(x.page_url||'')+' ['+(x.status||'err')+'] '+(x.links_to_target_domain?'links-to-you':'no-link-observed')).join(' | ')}</div>)}</div>}
+      {gap && <div style={{marginTop:8,fontSize:11,color:"var(--color-text-secondary)"}}>{(gap.notes||[]).slice(1).join(' ')}</div>}
     </CardBody></Card>
   </>);
 }
